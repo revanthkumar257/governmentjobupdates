@@ -1,0 +1,223 @@
+import { evaluateClientEligibility } from './ui.js';
+
+let staticSnapshotPromise = null;
+let modePromise = null;
+
+async function detectMode() {
+  if (!modePromise) {
+    modePromise = (async () => {
+      try {
+        const res = await fetch('/api/health', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.status === 'ok') return 'live_api';
+        }
+      } catch {
+        // Fallback to static snapshot (GitHub Pages)
+      }
+      return 'static';
+    })();
+  }
+  return modePromise;
+}
+
+async function getSnapshot() {
+  if (!staticSnapshotPromise) {
+    staticSnapshotPromise = fetch('./data/snapshot.json', { cache: 'no-store' }).then((r) => {
+      if (!r.ok) throw new Error('Unable to load job snapshot data.');
+      return r.json();
+    });
+  }
+  return staticSnapshotPromise;
+}
+
+async function request(url, options = {}) {
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    ...options,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+function toQuery(params = {}) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '' && v !== 'all') qs.set(k, v);
+  }
+  const s = qs.toString();
+  return s ? `?${s}` : '';
+}
+
+function filterJobsLocally(jobs, params = {}, today) {
+  let list = jobs.slice();
+  if (params.q) {
+    const q = String(params.q).trim().toLowerCase();
+    list = list.filter((j) =>
+      `${j.title} ${j.organization} ${j.org_short} ${j.advt_no} ${j.department} ${j.category} ${j.state} ${j.qualification_summary} ${(j.tags || []).join(' ')}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }
+  if (params.qualification && params.qualification !== 'all') {
+    list = list.filter((j) => (j.qualification_levels || []).includes(params.qualification));
+  }
+  if (params.category && params.category !== 'all') {
+    list = list.filter((j) => j.category === params.category);
+  }
+  if (params.department && params.department !== 'all') {
+    list = list.filter((j) => j.department === params.department);
+  }
+  if (params.state && params.state !== 'all') {
+    list = list.filter((j) => j.state === params.state || j.state === 'All India');
+  }
+  if (params.organization && params.organization !== 'all') {
+    list = list.filter((j) => j.org_short === params.organization || j.organization === params.organization);
+  }
+  if (params.origin && params.origin !== 'all') {
+    list = list.filter((j) => j.data_origin === params.origin);
+  }
+  if (params.date) list = list.filter((j) => j.notification_date === params.date);
+  if (params.dateFrom) list = list.filter((j) => j.notification_date >= params.dateFrom);
+  if (params.deadline) {
+    if (params.deadline === 'today') list = list.filter((j) => j.is_open && j.days_to_deadline === 0);
+    else if (params.deadline === '3days') list = list.filter((j) => j.is_open && j.days_to_deadline <= 3);
+    else if (params.deadline === '7days') list = list.filter((j) => j.is_open && j.days_to_deadline <= 7);
+    else if (params.deadline === '30days') list = list.filter((j) => j.is_open && j.days_to_deadline <= 30);
+    else if (params.deadline === 'open') list = list.filter((j) => j.is_open);
+    else if (params.deadline === 'closed') list = list.filter((j) => !j.is_open);
+  }
+
+  const sort = params.sort || 'newest';
+  if (sort === 'deadline') list.sort((a, b) => (a.is_open === b.is_open ? a.application_end_date.localeCompare(b.application_end_date) : a.is_open ? -1 : 1));
+  else if (sort === 'vacancies') list.sort((a, b) => (b.vacancies || 0) - (a.vacancies || 0));
+  else if (sort === 'org') list.sort((a, b) => a.organization.localeCompare(b.organization));
+  else list.sort((a, b) => b.notification_date.localeCompare(a.notification_date) || (b.vacancies || 0) - (a.vacancies || 0));
+
+  const total = list.length;
+  if (params.limit) {
+    const off = Number(params.offset) || 0;
+    list = list.slice(off, off + Number(params.limit));
+  }
+  return { total, items: list, today };
+}
+
+function localAssistantReply(snapshot, { message = '', profile = {}, jobId = null }) {
+  const lower = message.toLowerCase();
+  const merged = { ...profile };
+  const ageMatch = message.match(/(?:\bi\s*am\s+|\bi'?m\s+|\bage\s*(?:is|:)?\s*)(\d{2})\b/i);
+  if (ageMatch) merged.age = Number(ageMatch[1]);
+  if (/\bsc\b/i.test(message) && !/\bb\.?\s*sc\b/i.test(message)) merged.category = 'SC';
+  else if (/\bst\b/i.test(message)) merged.category = 'ST';
+  else if (/\b(obc|bc)\b/i.test(message)) merged.category = 'OBC';
+  if (/\b(b\.?\s*tech|b\.?\s*e\.?|engineering)\b/i.test(message)) merged.qualification = 'B.Tech / B.E.';
+  else if (/\b10th|matric|sslc\b/i.test(message)) merged.qualification = '10th Pass';
+  else if (/\b12th|10\+2|inter\b/i.test(message)) merged.qualification = '12th Pass';
+  else if (/\bgraduate|degree\b/i.test(message)) merged.qualification = 'Any Graduate';
+
+  const jobs = snapshot.jobs || [];
+  let picks;
+  if (jobId) {
+    const found = jobs.find((j) => j.id === jobId);
+    picks = found ? [{ ...found, evaluation: evaluateClientEligibility(found, merged) }] : [];
+  } else {
+    const tokens = lower.split(/[^a-z0-9.+]+/).filter((t) => t.length >= 2 && !['the', 'for', 'and', 'with', 'show', 'jobs', 'job', 'what', 'which', 'are', 'that', 'this', 'from', 'govt'].includes(t));
+    picks = jobs
+      .map((j) => {
+        const hay = `${j.title} ${j.org_short} ${j.organization} ${j.category} ${j.state} ${j.qualification_summary}`.toLowerCase();
+        let score = j.is_open ? 10 : -20;
+        for (const t of tokens) if (hay.includes(t)) score += 8;
+        if (/\btoday|latest|new\b/.test(lower) && j.is_new_today) score += 25;
+        if (/\bclosing|deadline|urgent|week\b/.test(lower) && j.is_closing_soon) score += 25;
+        if (/\bpsu|ongc|ntpc|isro|hal|drdo\b/.test(lower) && j.category === 'PSUs & Engineering') score += 25;
+        const ev = evaluateClientEligibility(j, merged);
+        if (ev.status === 'eligible') score += 18;
+        return { ...j, evaluation: ev, _score: score };
+      })
+      .sort((a, b) => b._score - a._score)
+      .slice(0, 6);
+  }
+
+  const lines = jobId && picks[0]
+    ? [
+        `**${picks[0].title}** — *${picks[0].organization}*`,
+        `- **Vacancies:** ${picks[0].vacancies ?? 'See PDF'} | **Last Date:** ${picks[0].application_end_date}`,
+        `- **Qualification:** ${picks[0].qualification_summary}`,
+        `- **Age Limit:** ${picks[0].min_age}–${picks[0].max_age} yrs (+ applicable category relaxation)`,
+        `- **Selection:** ${(picks[0].selection_process || []).join(' → ')}`,
+      ]
+    : [
+        `Here are **${picks.length} matching government vacancies** from today's snapshot (${snapshot.today_ist}):`,
+        '',
+        ...picks.map((j) => `- **${j.org_short}: ${j.title}** (${j.vacancies ? j.vacancies.toLocaleString('en-IN') + ' posts' : 'See PDF'}, ${j.is_open ? `${j.days_to_deadline}d left` : 'Closed'})`),
+        '',
+        'Click any card below for full eligibility details, official PDF, and direct **Apply Now** link.',
+      ];
+
+  return {
+    engine: 'client_rag',
+    model: 'Smart Eligibility Engine (GitHub Pages Live Snapshot)',
+    detected_profile: merged,
+    reply: lines.join('\n'),
+    jobs: picks,
+  };
+}
+
+export const api = {
+  getDashboard: async () => (await detectMode()) === 'live_api' ? request('/api/dashboard') : (await getSnapshot()).dashboard,
+  getStates: async () => (await detectMode()) === 'live_api' ? request('/api/states') : { states: (await getSnapshot()).states },
+  getFacets: async () => (await detectMode()) === 'live_api' ? request('/api/jobs/facets') : (await getSnapshot()).facets,
+  getJobs: async (params = {}) => {
+    if ((await detectMode()) === 'live_api') return request(`/api/jobs${toQuery(params)}`);
+    const snap = await getSnapshot();
+    return filterJobsLocally(snap.jobs, params, snap.today_ist);
+  },
+  getJobsByDate: async (params = {}) => {
+    if ((await detectMode()) === 'live_api') return request(`/api/jobs/by-date${toQuery(params)}`);
+    const snap = await getSnapshot();
+    const filtered = filterJobsLocally(snap.jobs, { ...params, sort: 'newest' }, snap.today_ist).items;
+    const map = new Map();
+    for (const j of filtered) {
+      if (!map.has(j.notification_date)) {
+        map.set(j.notification_date, {
+          date: j.notification_date,
+          label: j.notification_date === snap.today_ist ? 'Today' : j.notification_date,
+          count: 0, vacancies: 0, jobs: [],
+        });
+      }
+      const g = map.get(j.notification_date);
+      g.count += 1;
+      g.vacancies += j.vacancies || 0;
+      g.jobs.push(j);
+    }
+    return { today: snap.today_ist, total_jobs: filtered.length, groups: Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date)) };
+  },
+  getJobById: async (id) => {
+    if ((await detectMode()) === 'live_api') return request(`/api/jobs/${encodeURIComponent(id)}`);
+    const found = (await getSnapshot()).jobs.find((j) => j.id === id);
+    if (!found) throw new Error('Job notification not found');
+    return found;
+  },
+  askAssistant: async (payload) => {
+    if ((await detectMode()) === 'live_api') return request('/api/assistant', { method: 'POST', body: JSON.stringify(payload) });
+    return localAssistantReply(await getSnapshot(), payload);
+  },
+  getSources: async () => {
+    if ((await detectMode()) === 'live_api') return request('/api/sources');
+    const snap = await getSnapshot();
+    return { sources: snap.sources, sync: snap.dashboard.sync, runs: snap.runs };
+  },
+  addSource: async (payload) => {
+    if ((await detectMode()) === 'live_api') return request('/api/sources', { method: 'POST', body: JSON.stringify(payload) });
+    throw new Error('Adding custom sources requires running the Node.js server (local or Render/Railway).');
+  },
+  toggleSource: async (id, enabled) => {
+    if ((await detectMode()) === 'live_api') return request(`/api/sources/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ enabled }) });
+    throw new Error('Toggling sources requires running the Node.js server (local or Render/Railway).');
+  },
+  triggerSync: async (sourceIds = null) => {
+    if ((await detectMode()) === 'live_api') return request('/api/sync', { method: 'POST', body: JSON.stringify(sourceIds ? { sourceIds } : {}) });
+    throw new Error('GitHub Pages updates automatically every morning at 06:00 AM IST via GitHub Actions.');
+  },
+};
