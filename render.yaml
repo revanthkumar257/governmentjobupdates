@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: governmentjobupdates
+    runtime: node
+    plan: free
+    buildCommand: "echo 'Zero-dependency Node.js app — ready to run'"
+    startCommand: "node server.js"
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: AUTO_SYNC_ENABLED
+        value: "true"
+      - key: AUTO_SYNC_INTERVAL_HOURS
+        value: "6"
+      - key: AUTO_SYNC_ON_START
+        value: "true"
+      - key: DB_PATH
+        value: ./data/governmentjobupdates.db
