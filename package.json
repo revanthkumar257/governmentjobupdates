@@ -1,0 +1,17 @@
+{
+  "name": "governmentjobupdates",
+  "version": "2.0.0",
+  "description": "governmentjobupdates — Daily Indian Central, State & PSU government job notifications with AI eligibility matching",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test tests/api.test.js",
+    "sync": "node -e \"require('./src/collector').runSync({ reason: 'cli' }).then(r => console.log(JSON.stringify(r, null, 2)))\""
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "license": "MIT"
+}
