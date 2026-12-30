@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>governmentjobupdates — Daily Indian Central, State &amp; PSU Job Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <!-- Sticky Top Editorial Masthead -->
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="masthead-left">
+        <a href="#/dashboard" class="brand" data-route-go="dashboard">
+          <span class="brand-crest" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
+              <rect width="32" height="32" rx="8" fill="#0B192C"/>
+              <path d="M16 6l8 4v6c0 5.2-3.4 9.1-8 10.6C11.4 25.1 8 21.2 8 16v-6l8-4z" stroke="#D4A017" stroke-width="1.8" stroke-linejoin="round"/>
+              <path d="M12.5 16l2.5 2.5 5-5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="brand-copy">
+            <span class="brand-name">governmentjobupdates</span>
+            <span class="brand-tag">Central &bull; State &bull; PSU</span>
+          </span>
+        </a>
+
+        <nav class="top-nav" id="nav-list" aria-label="Primary">
+          <button class="nav-tab active" data-route="dashboard">Overview</button>
+          <button class="nav-tab" data-route="by-date">Daily Feed <span class="tab-count" id="nav-today-badge">0</span></button>
+          <button class="nav-tab" data-route="jobs">All Jobs</button>
+          <button class="nav-tab" data-route="states">States</button>
+          <button class="nav-tab" data-route="deadlines">Deadlines <span class="tab-count warn" id="nav-urgent-badge">0</span></button>
+          <button class="nav-tab" data-route="saved">Saved <span class="tab-count" id="nav-saved-badge">0</span></button>
+          <button class="nav-tab" data-route="sources">Sources</button>
+        </nav>
+      </div>
+
+      <div class="masthead-right">
+        <button id="open-search-btn" class="search-trigger" type="button" aria-label="Search notifications" title="Search (/)">
+          <span class="search-icon-inline" data-icon="search"></span>
+          <span class="search-trigger-label">Search</span>
+          <kbd class="search-kbd-inline">/</kbd>
+        </button>
+        <button id="open-profile-btn" class="icon-btn" type="button" title="Set Eligibility Profile" aria-label="Set Eligibility Profile">
+          <span data-icon="user"></span>
+          <span class="profile-dot hidden" id="profile-active-dot"></span>
+        </button>
+        <button id="theme-toggle" class="icon-btn" type="button" title="Toggle theme" aria-label="Toggle theme">
+          <span data-icon="moon" id="theme-icon"></span>
+        </button>
+        <button id="open-ai-btn" class="btn-ai" type="button">
+          <span data-icon="sparkles"></span>
+          <span class="ai-label">AI Assistant</span>
+        </button>
+        <button id="mobile-menu-btn" class="icon-btn mobile-only" type="button" aria-label="Open menu">
+          <span data-icon="menu"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Navigation Drawer -->
+    <div id="mobile-nav" class="mobile-nav hidden">
+      <button class="nav-tab" data-route="dashboard">Overview</button>
+      <button class="nav-tab" data-route="by-date">Daily Feed</button>
+      <button class="nav-tab" data-route="jobs">All Jobs</button>
+      <button class="nav-tab" data-route="states">States (28+)</button>
+      <button class="nav-tab" data-route="deadlines">Deadlines</button>
+      <button class="nav-tab" data-route="saved">Saved Jobs</button>
+      <button class="nav-tab" data-route="sources">Official Sources</button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main id="view-root" class="container view-root" aria-live="polite">
+    <div class="loading-state">
+      <div class="spinner"></div>
+      <p>Loading today's notifications…</p>
+    </div>
+  </main>
+
+  <!-- Editorial Footer -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <strong>governmentjobupdates</strong>
+        <span class="muted">Centralized tracker for Central Government, All-State PSCs, PSUs, Banking, Railways, Defence &amp; Health notifications.</span>
+      </div>
+      <div class="footer-links">
+        <button class="link-btn" data-route-go="states">All States Directory</button>
+        <button class="link-btn" data-route-go="sources">Official Sources Registry</button>
+        <button class="link-btn" data-action="run-sync">Check Live Portals</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Job Detail Slide-Over Drawer -->
+  <div id="detail-overlay" class="drawer-overlay hidden"></div>
+  <aside id="detail-drawer" class="detail-drawer hidden" role="dialog" aria-modal="true" aria-label="Job Notification Details">
+    <div id="detail-content"></div>
+  </aside>
+
+  <!-- AI Assistant Slide-Over Drawer -->
+  <div id="ai-overlay" class="drawer-overlay hidden"></div>
+  <aside id="ai-drawer" class="ai-drawer hidden" role="dialog" aria-modal="true" aria-label="AI Job Assistant">
+    <div class="ai-header">
+      <div class="ai-header-title">
+        <div class="ai-avatar"><span data-icon="sparkles"></span></div>
+        <div>
+          <h3>AI Job Assistant</h3>
+          <span class="ai-engine-label" id="ai-engine-label">Local Smart RAG &amp; Eligibility Engine</span>
+        </div>
+      </div>
+      <button id="close-ai-btn" class="icon-btn" type="button" aria-label="Close AI Assistant">
+        <span data-icon="x"></span>
+      </button>
+    </div>
+
+    <div id="ai-context-bar" class="ai-context-bar hidden"></div>
+
+    <div class="ai-quick-prompts" id="ai-quick-prompts">
+      <button class="prompt-chip" data-prompt="Which open jobs match my profile?">Matches for me</button>
+      <button class="prompt-chip" data-prompt="What notifications were released today?">Released today</button>
+      <button class="prompt-chip" data-prompt="Show PSU engineering jobs like ONGC NTPC ISRO HAL">PSU jobs</button>
+      <button class="prompt-chip" data-prompt="Show vacancies closing within 7 days">Closing this week</button>
+      <button class="prompt-chip" data-prompt="Show 10th or 12th pass govt jobs">10th / 12th Pass</button>
+    </div>
+
+    <div id="ai-messages" class="ai-messages"></div>
+
+    <form id="ai-form" class="ai-input-area">
+      <input id="ai-input" type="text" placeholder="Ask e.g. 'I am 26, B.Tech, OBC — what PSU jobs fit me?'" autocomplete="off">
+      <button class="btn-primary btn-send" type="submit" aria-label="Send message">
+        <span data-icon="send"></span>
+      </button>
+    </form>
+  </aside>
+
+  <!-- Command Search Modal -->
+  <div id="search-modal-overlay" class="modal-overlay hidden" style="align-items:flex-start; padding-top:10vh;">
+    <div class="search-modal" role="dialog" aria-modal="true" aria-label="Search Government Jobs">
+      <form id="search-modal-form" class="search-modal-bar">
+        <span data-icon="search" class="muted" style="display:flex;"></span>
+        <input id="global-search" type="search" placeholder="Search exams, organizations, PSUs, states, qualifications…" autocomplete="off">
+        <button id="search-clear" class="search-clear-inline hidden" type="button" aria-label="Clear search">&times;</button>
+        <button id="close-search-btn" class="btn-ghost" type="button" style="padding:4px 8px; font-size:12px;">Esc</button>
+      </form>
+      <div class="search-modal-hints">
+        <span class="muted" style="font-size:11.5px; font-weight:600;">Quick Searches:</span>
+        <button class="prompt-chip" type="button" data-quick-search="UPSC">UPSC</button>
+        <button class="prompt-chip" type="button" data-quick-search="SSC">SSC</button>
+        <button class="prompt-chip" type="button" data-quick-search="ONGC">ONGC</button>
+        <button class="prompt-chip" type="button" data-quick-search="ISRO">ISRO</button>
+        <button class="prompt-chip" type="button" data-quick-search="IBPS">IBPS</button>
+        <button class="prompt-chip" type="button" data-quick-search="RRB">Railways</button>
+        <button class="prompt-chip" type="button" data-quick-search="10th Pass">10th Pass</button>
+        <button class="prompt-chip" type="button" data-quick-search="B.Tech">B.Tech</button>
+      </div>
+      <div id="search-preview" class="search-preview"></div>
+    </div>
+  </div>
+
+  <!-- Profile Modal -->
+  <div id="profile-modal-overlay" class="modal-overlay hidden">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+      <div class="modal-header">
+        <div>
+          <h3 id="profile-modal-title">Candidate Eligibility Profile</h3>
+          <p class="muted">Saved locally in your browser to highlight Eligible vacancies across the entire site.</p>
+        </div>
+        <button id="close-profile-btn" class="icon-btn" type="button" aria-label="Close profile dialog">
+          <span data-icon="x"></span>
+        </button>
+      </div>
+      <form id="profile-form" class="modal-body">
+        <div class="form-grid">
+          <label class="field">
+            <span>Highest Qualification</span>
+            <select name="qualification" id="prof-qualification">
+              <option value="">Any / Not Specified</option>
+              <option value="10th Pass">10th Pass (Matric / SSLC)</option>
+              <option value="12th Pass">12th Pass (10+2 / Inter)</option>
+              <option value="ITI / Diploma">ITI / Diploma</option>
+              <option value="Any Graduate">Any Graduate (Degree)</option>
+              <option value="B.Tech / B.E.">B.Tech / B.E.</option>
+              <option value="Science Graduate">Science Graduate (B.Sc)</option>
+              <option value="Commerce / Finance">Commerce / Finance</option>
+              <option value="Law (LLB)">Law (LLB)</option>
+              <option value="Medical / Nursing">Medical / Nursing</option>
+              <option value="Post Graduate">Post Graduate (Master's)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Age (Years)</span>
+            <input type="number" name="age" id="prof-age" min="16" max="65" placeholder="e.g. 25">
+          </label>
+          <label class="field">
+            <span>Category</span>
+            <select name="category" id="prof-category">
+              <option value="General">General / UR</option>
+              <option value="EWS">EWS</option>
+              <option value="OBC">OBC / BC (NCL) (+3–5 yrs)</option>
+              <option value="SC">SC (+5 yrs std.)</option>
+              <option value="ST">ST (+5 yrs std.)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Home State</span>
+            <select name="state" id="prof-state">
+              <option value="all">All India / Any</option>
+            </select>
+          </label>
+        </div>
+        <label class="checkbox-field">
+          <input type="checkbox" name="pwbd" id="prof-pwbd">
+          <span>Include PwBD (Persons with Benchmark Disabilities) age relaxation</span>
+        </label>
+        <div class="modal-footer">
+          <button id="clear-profile-btn" class="btn-ghost" type="button">Clear Profile</button>
+          <button class="btn-primary" type="submit">Save &amp; Match Jobs</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="assertive"></div>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
