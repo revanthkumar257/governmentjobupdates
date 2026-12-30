@@ -1,0 +1,692 @@
+import { icon } from './icons.js';
+import {
+  escapeHtml,
+  safeUrl,
+  formatNumber,
+  formatDateShort,
+  formatDateHeading,
+  formatTimeAgo,
+  categoryColorClass,
+  evaluateClientEligibility,
+  renderMarkdownLite,
+} from './ui.js';
+
+export function renderJobCard(job, { savedIds, profile }) {
+  const isSaved = savedIds.has(job.id);
+  const elig = evaluateClientEligibility(job, profile);
+  const catCls = categoryColorClass(job.category);
+
+  let statusPill = '';
+  if (!job.is_open) statusPill = `<span class="pill pill-muted">Closed</span>`;
+  else if (job.days_to_deadline === 0) statusPill = `<span class="pill pill-urgent">Closes Today</span>`;
+  else if (job.days_to_deadline <= 5) statusPill = `<span class="pill pill-urgent">${job.days_to_deadline}d left</span>`;
+  else if (job.is_new_today) statusPill = `<span class="pill pill-gold">New Today</span>`;
+  else statusPill = `<span class="pill pill-open">Open</span>`;
+
+  let eligPill = '';
+  if (elig.status === 'eligible') eligPill = `<span class="pill pill-open">✓ Eligible</span>`;
+  else if (elig.status === 'check') eligPill = `<span class="pill pill-gold">Check Notes</span>`;
+  else if (elig.status === 'ineligible') eligPill = `<span class="pill pill-muted">Outside Criteria</span>`;
+
+  const qualShort = (job.qualification_levels || [])[0] || 'See PDF';
+
+  return `
+    <article class="job-card" data-job-id="${escapeHtml(job.id)}">
+      <div class="card-eyebrow">
+        <div class="org-lockup">
+          <div class="org-badge ${catCls}">${escapeHtml((job.org_short || 'GOV').slice(0, 5))}</div>
+          <div class="org-text">
+            <div class="org-short">${escapeHtml(job.org_short)}</div>
+            <div class="org-state">${escapeHtml(job.state)} &bull; ${escapeHtml(formatDateShort(job.notification_date))}</div>
+          </div>
+        </div>
+        <button class="bookmark-btn ${isSaved ? 'saved' : ''}" data-action="bookmark" data-id="${escapeHtml(job.id)}" aria-label="Save job" title="${isSaved ? 'Remove bookmark' : 'Save job'}">
+          ${isSaved ? icon('bookmarkFilled') : icon('bookmark')}
+        </button>
+      </div>
+
+      <h3 class="job-title" data-action="open-detail" data-id="${escapeHtml(job.id)}">${escapeHtml(job.title)}</h3>
+
+      <div class="card-meta-line">
+        ${statusPill}
+        <span class="pill pill-muted">${escapeHtml(job.category)}</span>
+        ${eligPill}
+        ${job.data_origin === 'live_official' ? `<span class="pill pill-live">Live Official</span>` : ''}
+      </div>
+
+      <div class="card-stats">
+        <div>
+          <div class="cs-label">Vacancies</div>
+          <div class="cs-val mono">${escapeHtml(formatNumber(job.vacancies))}</div>
+        </div>
+        <div>
+          <div class="cs-label">Qualification</div>
+          <div class="cs-val" title="${escapeHtml(job.qualification_summary)}">${escapeHtml(qualShort)}</div>
+        </div>
+        <div>
+          <div class="cs-label">Last Date</div>
+          <div class="cs-val mono">${escapeHtml(formatDateShort(job.application_end_date))}</div>
+        </div>
+      </div>
+
+      <div class="card-actions">
+        <button class="btn-card-details" data-action="open-detail" data-id="${escapeHtml(job.id)}">
+          ${icon('fileText')} Details
+        </button>
+        <a class="btn-card-apply" href="${escapeHtml(safeUrl(job.apply_url))}" target="_blank" rel="noopener noreferrer">
+          Apply Now ${icon('external')}
+        </a>
+      </div>
+    </article>
+  `;
+}
+
+export function renderJobsTable(jobs, { savedIds }) {
+  return `
+    <div class="surface-panel">
+      <div class="table-wrap">
+        <table class="editorial-table">
+          <thead>
+            <tr>
+              <th>Organization &amp; Role</th>
+              <th>Sector / State</th>
+              <th>Posts</th>
+              <th>Last Date</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${jobs.map((j) => {
+              const isSaved = savedIds.has(j.id);
+              const dlClass = !j.is_open ? 'muted' : j.days_to_deadline <= 3 ? 'style="color:var(--danger);font-weight:700;"' : '';
+              return `
+                <tr>
+                  <td>
+                    <span class="row-title" data-action="open-detail" data-id="${escapeHtml(j.id)}">${escapeHtml(j.title)}</span>
+                    <div class="row-sub">${escapeHtml(j.org_short)} &bull; ${escapeHtml((j.qualification_levels || []).slice(0, 2).join(', '))} &bull; Posted ${escapeHtml(formatDateShort(j.notification_date))}</div>
+                  </td>
+                  <td>
+                    <div style="font-weight:600; font-size:12.5px;">${escapeHtml(j.category)}</div>
+                    <div class="row-sub">${escapeHtml(j.state)}</div>
+                  </td>
+                  <td class="mono" style="font-weight:600;">${escapeHtml(formatNumber(j.vacancies))}</td>
+                  <td class="mono" ${dlClass}>
+                    ${escapeHtml(formatDateShort(j.application_end_date))}
+                    <div class="row-sub">${j.is_open ? `${j.days_to_deadline}d left` : 'Closed'}</div>
+                  </td>
+                  <td>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                      <button class="bookmark-btn ${isSaved ? 'saved' : ''}" data-action="bookmark" data-id="${escapeHtml(j.id)}" aria-label="Save">${isSaved ? icon('bookmarkFilled') : icon('bookmark')}</button>
+                      <a class="btn-card-apply" href="${escapeHtml(safeUrl(j.apply_url))}" target="_blank" rel="noopener noreferrer">Apply ${icon('external')}</a>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+export function renderDashboard(data, state) {
+  const { metrics, today, today_jobs, closing_soon_jobs, recent_jobs, by_category, by_category_vacancies, top_states, last_sync } = data;
+
+  const sectorOrder = [
+    ['Central Govt', 'UPSC, SSC & Ministries'],
+    ['PSUs & Engineering', 'ONGC, NTPC, ISRO, DRDO, HAL'],
+    ['State PSC', 'All 28 States + UTs'],
+    ['Banking', 'SBI, IBPS, RBI & NABARD'],
+    ['Railways', 'RRB NTPC, ALP & Group D'],
+    ['Defence & Police', 'Army, Navy, IAF & Police'],
+    ['Teaching', 'KVS, NVS & State TET'],
+    ['Medical & Health', 'AIIMS, ESIC & CMS'],
+  ];
+
+  const syncLine = last_sync
+    ? `Synced ${formatTimeAgo(last_sync.finished_at || last_sync.started_at)} • ${last_sync.sources_live}/${last_sync.sources_checked} live`
+    : `${metrics.sources_enabled} official portals tracked`;
+
+  return `
+    <section class="hero-split">
+      <div>
+        <div class="hero-eyebrow">
+          <span class="live-pulse"></span>
+          <span>${escapeHtml(formatDateHeading(today))} &bull; IST</span>
+        </div>
+        <h1 class="hero-headline">Every Indian government vacancy, <em>verified &amp; organized</em> daily.</h1>
+        <p class="hero-sub">Track Central Government, all 28 State PSCs, Maharatna &amp; Navratna PSUs, Banking, Railways, Defence, and Health notifications in one calm, reliable workspace.</p>
+        <div class="hero-actions">
+          <button class="btn-primary" data-route-go="by-date">Browse Today's Releases ${icon('arrowRight')}</button>
+          <button class="btn-secondary" data-action="open-ai">${icon('sparkles')} Check My Eligibility</button>
+          <button class="btn-ghost" data-route-go="states">Explore All States</button>
+        </div>
+      </div>
+
+      <aside class="briefing-card" aria-label="Daily Briefing Summary">
+        <div class="briefing-header">
+          <span class="briefing-label">Daily Briefing</span>
+          <button class="briefing-sync-btn" data-action="run-sync">${icon('refresh')} Sync Now</button>
+        </div>
+        <div class="briefing-grid">
+          <div class="b-stat" data-route-go="by-date">
+            <div class="b-stat-num">${formatNumber(metrics.today_count)}</div>
+            <div class="b-stat-label">Released Today (${formatNumber(metrics.today_vacancies)} posts)</div>
+          </div>
+          <div class="b-stat" data-route-go="jobs">
+            <div class="b-stat-num">${formatNumber(metrics.open_jobs)}</div>
+            <div class="b-stat-label">Open Notifications</div>
+          </div>
+          <div class="b-stat" data-route-go="jobs">
+            <div class="b-stat-num">${formatNumber(metrics.total_open_vacancies)}</div>
+            <div class="b-stat-label">Total Open Vacancies</div>
+          </div>
+          <div class="b-stat" data-route-go="deadlines">
+            <div class="b-stat-num">${formatNumber(metrics.closing_soon_count)}</div>
+            <div class="b-stat-label">Closing in 7 Days</div>
+          </div>
+        </div>
+        <div class="briefing-foot">
+          <span>${escapeHtml(syncLine)}</span>
+          <span>${metrics.live_official_count} live &bull; ${metrics.curated_count} reference</span>
+        </div>
+      </aside>
+    </section>
+
+    <section class="section-block">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Browse by Sector</div>
+          <h2 class="section-title">Central, State &amp; PSU Categories</h2>
+        </div>
+        <button class="link-btn" data-route-go="jobs">View all vacancies →</button>
+      </div>
+      <div class="sector-strip">
+        ${sectorOrder.map(([cat, sub]) => `
+          <button class="sector-tile" data-quick-cat="${escapeHtml(cat)}">
+            <div>
+              <div class="sector-name">${escapeHtml(cat)}</div>
+              <div class="sector-sub">${escapeHtml(sub)}</div>
+            </div>
+            <span class="sector-count">${by_category[cat] || 0}</span>
+          </button>
+        `).join('')}
+      </div>
+    </section>
+
+    <section class="section-block">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Today's Edition</div>
+          <h2 class="section-title">Released Today (${formatNumber(today_jobs.length)})</h2>
+        </div>
+        <button class="link-btn" data-see-today="${escapeHtml(today)}">See all ${formatNumber(today_jobs.length)} updates →</button>
+      </div>
+      ${today_jobs.length
+        ? `<div class="jobs-grid">${today_jobs.slice(0, 3).map((j) => renderJobCard(j, state)).join('')}</div>
+           ${today_jobs.length > 3
+             ? `<div class="load-more-bar">
+                  <span>Showing <strong>3</strong> of <strong class="mono">${formatNumber(today_jobs.length)}</strong> notifications released today.</span>
+                  <button class="btn-primary" data-see-today="${escapeHtml(today)}">See All ${formatNumber(today_jobs.length)} Today's Updates ${icon('arrowRight')}</button>
+                </div>`
+             : ''}`
+        : `<div class="surface-panel empty-state"><p>No notifications recorded for today yet. Try syncing official portals.</p></div>`
+      }
+    </section>
+
+    <section class="section-block">
+      <div class="split-layout">
+        <div>
+          <div class="section-head">
+            <div>
+              <div class="section-kicker">Recent Filings</div>
+              <h2 class="section-title">Previously Announced</h2>
+            </div>
+            <button class="link-btn" data-route-go="jobs">Browse full directory →</button>
+          </div>
+          ${renderJobsTable(recent_jobs.slice(0, 8), state)}
+        </div>
+
+        <aside style="display:flex; flex-direction:column; gap:20px;">
+          <div>
+            <div class="section-head">
+              <div>
+                <div class="section-kicker">Urgent Watchlist</div>
+                <h2 class="section-title">Closing Soon</h2>
+              </div>
+              <button class="link-btn" data-route-go="deadlines">See all →</button>
+            </div>
+            <div class="surface-panel">
+              ${closing_soon_jobs.length
+                ? closing_soon_jobs.map((j) => `
+                  <div class="watchlist-item" data-action="open-detail" data-id="${escapeHtml(j.id)}">
+                    <div style="min-width:0; flex:1;">
+                      <div class="wl-title">${escapeHtml(j.org_short)} — ${escapeHtml(j.title)}</div>
+                      <div class="wl-meta mono">${escapeHtml(formatDateShort(j.application_end_date))} &bull; ${formatNumber(j.vacancies)} posts</div>
+                    </div>
+                    <span class="pill ${j.days_to_deadline <= 3 ? 'pill-urgent' : 'pill-gold'}">${j.days_to_deadline === 0 ? 'Today' : `${j.days_to_deadline}d`}</span>
+                  </div>
+                `).join('')
+                : `<div class="panel-pad muted">No deadlines closing in the next 7 days.</div>`
+              }
+            </div>
+          </div>
+
+          <div class="surface-panel panel-pad">
+            <div class="section-kicker">State Coverage</div>
+            <h3 style="margin:0 0 12px; font-family:var(--font-display); font-size:17px;">${metrics.states_covered} States &amp; UTs Monitored</h3>
+            <div class="state-pill-cloud" style="margin-bottom:14px;">
+              ${top_states.slice(0, 12).map((s) => `
+                <button class="state-chip" data-quick-state="${escapeHtml(s.state)}">${escapeHtml(s.state)} <span class="mono muted">${s.count}</span></button>
+              `).join('')}
+            </div>
+            <button class="btn-secondary" style="width:100%;" data-route-go="states">Open All-States PSC Directory ${icon('arrowRight')}</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+  `;
+}
+
+export function renderDateWise(data, state) {
+  const { groups, total_jobs } = data;
+  const selectedDate = state.selectedDate || 'all';
+  const visible = selectedDate === 'all' ? groups : groups.filter((g) => g.date === selectedDate);
+  const perDateLimits = state.dateGroupLimits || {};
+
+  return `
+    <div class="page-header">
+      <div>
+        <div class="section-kicker">Chronological Archive</div>
+        <h1 class="page-title">Daily Notification Feed</h1>
+        <p class="page-subtitle">All government vacancies grouped by release date (${formatNumber(total_jobs)} notifications in the last 30 days).</p>
+      </div>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <input id="date-jump-input" type="date" value="${selectedDate !== 'all' ? escapeHtml(selectedDate) : ''}" style="height:36px; padding:0 12px; border-radius:999px; border:1px solid var(--border); background:var(--surface);">
+        ${selectedDate !== 'all' ? `<button class="btn-secondary" data-select-date="all">All Dates</button>` : ''}
+      </div>
+    </div>
+
+    <div class="date-strip">
+      <button class="date-chip ${selectedDate === 'all' ? 'active' : ''}" data-select-date="all">
+        <span class="date-chip-day">All Days</span>
+        <span class="date-chip-cnt">${formatNumber(total_jobs)} jobs</span>
+      </button>
+      ${groups.map((g) => `
+        <button class="date-chip ${selectedDate === g.date ? 'active' : ''}" data-select-date="${escapeHtml(g.date)}">
+          <span class="date-chip-day">${escapeHtml(g.label === 'Today' || g.label === 'Yesterday' ? g.label : formatDateShort(g.date).replace(/ \d{4}$/, ''))}</span>
+          <span class="date-chip-cnt">${formatNumber(g.count)} jobs</span>
+        </button>
+      `).join('')}
+    </div>
+
+    ${visible.length
+      ? visible.map((g) => {
+          const limit = perDateLimits[g.date] || 12;
+          const shownJobs = g.jobs.slice(0, limit);
+          const remaining = g.jobs.length - shownJobs.length;
+          return `
+            <section class="date-group">
+              <div class="date-group-header">
+                <div class="date-group-title">
+                  <span>${escapeHtml(g.label === 'Today' || g.label === 'Yesterday' ? `${g.label} — ${formatDateHeading(g.date)}` : formatDateHeading(g.date))}</span>
+                  ${g.label === 'Today' ? `<span class="pill pill-gold">Latest</span>` : ''}
+                </div>
+                <span class="mono muted" style="font-size:12.5px;">${formatNumber(g.count)} notices &bull; ${formatNumber(g.vacancies)} posts</span>
+              </div>
+              <div class="jobs-grid">${shownJobs.map((j) => renderJobCard(j, state)).join('')}</div>
+              ${remaining > 0
+                ? `<div class="load-more-bar">
+                     <span>Showing <strong>${shownJobs.length}</strong> of <strong class="mono">${formatNumber(g.jobs.length)}</strong> notices for ${escapeHtml(g.label)}.</span>
+                     <button class="btn-primary" data-load-more-date="${escapeHtml(g.date)}">Load More (${Math.min(24, remaining)} of ${remaining} left)</button>
+                     <button class="btn-secondary" data-show-all-date="${escapeHtml(g.date)}">Show All ${formatNumber(g.jobs.length)}</button>
+                   </div>`
+                : ''}
+            </section>
+          `;
+        }).join('')
+      : `<div class="surface-panel empty-state"><p>No notifications match this date.</p><button class="btn-secondary" data-select-date="all">Show All Dates</button></div>`
+    }
+  `;
+}
+
+export function renderJobsDirectory(result, facets, state) {
+  const f = state.filters;
+  const opt = (val, cur, label = val) => `<option value="${escapeHtml(val)}" ${cur === val ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+  const viewMode = state.jobsViewMode || 'cards';
+  const limit = state.jobsPageLimit || 18;
+  const shown = result.items.slice(0, limit);
+  const remaining = result.items.length - shown.length;
+
+  const activeChips = [];
+  if (f.q) activeChips.push(['q', `Search: "${f.q}"`]);
+  if (f.category !== 'all') activeChips.push(['category', f.category]);
+  if (f.state !== 'all') activeChips.push(['state', f.state]);
+  if (f.qualification !== 'all') activeChips.push(['qualification', f.qualification]);
+  if (f.organization !== 'all') activeChips.push(['organization', f.organization]);
+  if (f.deadline !== 'all') activeChips.push(['deadline', `Deadline: ${f.deadline}`]);
+
+  return `
+    <div class="page-header">
+      <div>
+        <div class="section-kicker">Complete Directory</div>
+        <h1 class="page-title">All Government Vacancies</h1>
+        <p class="page-subtitle">Filter across Central Govt, all 28 States, PSUs, Banking, Railways, Defence, Teaching &amp; Medical.</p>
+      </div>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <div class="view-toggle">
+          <button data-set-view="cards" class="${viewMode === 'cards' ? 'active' : ''}">Cards</button>
+          <button data-set-view="table" class="${viewMode === 'table' ? 'active' : ''}">Table</button>
+        </div>
+        <button class="btn-secondary" data-action="open-profile">Match My Profile</button>
+      </div>
+    </div>
+
+    <div class="filter-panel">
+      <div class="filter-grid">
+        <label class="field"><span>Sector</span><select data-filter="category">${opt('all', f.category, 'All Sectors')}${facets.categories.map((c) => opt(c, f.category)).join('')}</select></label>
+        <label class="field"><span>State (incl. All India)</span><select data-filter="state">${opt('all', f.state, 'All States & UTs')}${facets.states.map((s) => opt(s, f.state)).join('')}</select></label>
+        <label class="field"><span>Qualification</span><select data-filter="qualification">${opt('all', f.qualification, 'All Qualifications')}${facets.qualifications.map((q) => opt(q, f.qualification)).join('')}</select></label>
+        <label class="field"><span>Organization</span><select data-filter="organization">${opt('all', f.organization, 'All Boards')}${facets.organizations.map((o) => opt(o.short_name, f.organization, `${o.short_name} — ${o.name}`)).join('')}</select></label>
+        <label class="field"><span>Deadline</span><select data-filter="deadline">${opt('all', f.deadline, 'Any Deadline')}${opt('open', f.deadline, 'Open Only')}${opt('today', f.deadline, 'Closing Today')}${opt('7days', f.deadline, 'Next 7 Days')}${opt('30days', f.deadline, 'Next 30 Days')}${opt('closed', f.deadline, 'Closed Archive')}</select></label>
+        <label class="field"><span>Sort By</span><select data-filter="sort">${opt('newest', f.sort, 'Newest First')}${opt('deadline', f.sort, 'Closing Soonest')}${opt('vacancies', f.sort, 'Most Vacancies')}${opt('org', f.sort, 'Organization A–Z')}</select></label>
+      </div>
+      <div class="filter-bar-footer">
+        <span>Showing <strong class="mono">${shown.length}</strong> of <strong class="mono">${formatNumber(result.total)}</strong> notification(s)</span>
+        <button class="btn-ghost" data-action="reset-filters">Reset filters</button>
+      </div>
+    </div>
+
+    ${activeChips.length ? `<div class="active-chips">${activeChips.map(([key, label]) => `<button class="active-chip" data-clear-filter="${escapeHtml(key)}">${escapeHtml(label)} &times;</button>`).join('')}</div>` : ''}
+
+    ${shown.length
+      ? `${viewMode === 'table'
+          ? renderJobsTable(shown, state)
+          : `<div class="jobs-grid">${shown.map((j) => renderJobCard(j, state)).join('')}</div>`}
+         ${remaining > 0
+           ? `<div class="load-more-bar">
+                <span>Showing <strong>${shown.length}</strong> of <strong class="mono">${formatNumber(result.total)}</strong> vacancies.</span>
+                <button class="btn-primary" data-action="load-more-jobs">Load More (+${Math.min(24, remaining)})</button>
+              </div>`
+           : ''}`
+      : `<div class="surface-panel empty-state"><p>No job notifications match these filters.</p><button class="btn-primary" data-action="reset-filters">Reset Filters</button></div>`
+    }
+  `;
+}
+
+export function renderStatesDirectory(data) {
+  const states = data.states || [];
+  return `
+    <div class="page-header">
+      <div>
+        <div class="section-kicker">Nationwide Coverage</div>
+        <h1 class="page-title">All States &amp; Central Boards</h1>
+        <p class="page-subtitle">Direct access to Public Service Commissions and official job boards across all 28 Indian states, J&amp;K, Delhi, and All-India Central agencies.</p>
+      </div>
+      <input id="state-filter-input" type="search" placeholder="Filter states…" style="height:38px; padding:0 14px; border-radius:999px; border:1px solid var(--border); background:var(--surface); width:220px;">
+    </div>
+
+    <div class="states-grid" id="states-grid">
+      ${states.map((s) => `
+        <div class="state-card" data-state-name="${escapeHtml(s.state.toLowerCase())}">
+          <div class="state-card-top">
+            <h3>${escapeHtml(s.state)}</h3>
+            <span class="pill ${s.open_jobs > 0 ? 'pill-open' : 'pill-muted'}">${s.open_jobs} open</span>
+          </div>
+          <div class="muted" style="font-size:12px;">
+            ${s.open_vacancies > 0 ? `<span class="mono" style="font-weight:600;color:var(--text);">${formatNumber(s.open_vacancies)}</span> open vacancies tracked` : 'Official portal monitored for new releases'}
+          </div>
+          <div class="board-link-list">
+            ${s.boards.slice(0, 6).map((b) => `
+              <a class="board-link" href="${escapeHtml(safeUrl(b.portal_url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.short_name)} ${icon('external')}</a>
+            `).join('')}
+            ${s.boards.length > 6 ? `<span class="board-link">+${s.boards.length - 6} more</span>` : ''}
+          </div>
+          <button class="btn-card-details" style="align-self:flex-start; margin-top:auto;" data-quick-state="${escapeHtml(s.state)}">
+            View ${escapeHtml(s.state === 'All India' ? 'Central & PSU' : s.state)} Jobs ${icon('arrowRight')}
+          </button>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+export function renderDeadlines(result, state) {
+  const bucket = state.deadlineBucket || '7days';
+  const tabs = [['today', 'Closing Today'], ['3days', 'Next 3 Days'], ['7days', 'Next 7 Days'], ['30days', 'Next 30 Days'], ['closed', 'Closed Archive']];
+  return `
+    <div class="page-header">
+      <div>
+        <div class="section-kicker">Urgency Tracker</div>
+        <h1 class="page-title">Application Deadlines</h1>
+        <p class="page-subtitle">Prioritize applications before official closing dates pass.</p>
+      </div>
+    </div>
+    <div class="pill-tabs">
+      ${tabs.map(([id, label]) => `<button class="filter-chip ${bucket === id ? 'active' : ''}" data-deadline-bucket="${id}">${label}</button>`).join('')}
+    </div>
+    ${result.items.length
+      ? `<div class="jobs-grid">${result.items.map((j) => renderJobCard(j, state)).join('')}</div>`
+      : `<div class="surface-panel empty-state"><p>No vacancies in this deadline window.</p></div>`
+    }
+  `;
+}
+
+export function renderSaved(jobs, state) {
+  return `
+    <div class="page-header">
+      <div>
+        <div class="section-kicker">Personal Watchlist</div>
+        <h1 class="page-title">Saved Vacancies (${jobs.length})</h1>
+        <p class="page-subtitle">Bookmarked notifications stored locally in your browser.</p>
+      </div>
+      ${jobs.length ? `<button class="btn-secondary" data-action="clear-saved">Clear Saved</button>` : ''}
+    </div>
+    ${jobs.length
+      ? `<div class="jobs-grid">${jobs.map((j) => renderJobCard(j, state)).join('')}</div>`
+      : `<div class="surface-panel empty-state"><p>No saved jobs yet. Click the bookmark icon on any vacancy to keep track of it here.</p><button class="btn-primary" data-route-go="jobs">Browse Vacancies</button></div>`
+    }
+  `;
+}
+
+export function renderSources(data) {
+  const { sources, sync, runs } = data;
+  const badge = (st) => {
+    if (st === 'live') return `<span class="pill pill-live">Live</span>`;
+    if (st === 'blocked_or_captcha') return `<span class="pill pill-gold">CAPTCHA / Blocked</span>`;
+    if (st === 'unreachable') return `<span class="pill pill-urgent">Unreachable</span>`;
+    return `<span class="pill pill-muted">Pending</span>`;
+  };
+  return `
+    <div class="page-header">
+      <div>
+        <div class="section-kicker">Automated Ingestion</div>
+        <h1 class="page-title">Official Sources Registry (${sources.length})</h1>
+        <p class="page-subtitle">Polls ${sources.filter((s) => s.enabled).length} enabled Central, PSU &amp; State PSC portals every <strong>${sync.interval_hours} hours</strong> (${sync.auto_sync_enabled ? 'Scheduler Active' : 'Disabled'}).</p>
+      </div>
+      <button class="btn-primary" data-action="run-sync" ${sync.in_progress ? 'disabled' : ''}>${icon('refresh')} ${sync.in_progress ? 'Syncing…' : 'Sync All Portals'}</button>
+    </div>
+
+    <div class="surface-panel panel-pad" style="margin-bottom:20px;">
+      <div class="section-kicker" style="margin-bottom:10px;">Add Custom Official Feed</div>
+      <form id="add-source-form" class="filter-grid" style="align-items:end;">
+        <label class="field"><span>Organization Name</span><input name="name" required placeholder="e.g. ISRO Propulsion Complex"></label>
+        <label class="field"><span>Short Name</span><input name="short_name" required placeholder="e.g. IPRC"></label>
+        <label class="field"><span>Sector</span><select name="category"><option>Central Govt</option><option>PSUs &amp; Engineering</option><option>State PSC</option><option>Banking</option><option>Railways</option><option>Defence &amp; Police</option><option>Teaching</option><option>Medical &amp; Health</option></select></label>
+        <label class="field"><span>State</span><input name="state" value="All India"></label>
+        <label class="field"><span>Official Feed / Careers URL</span><input name="feed_url" type="url" required placeholder="https://..."></label>
+        <label class="field"><span>Feed Type</span><select name="feed_type"><option value="html">HTML</option><option value="rss">RSS / Atom</option></select></label>
+        <button class="btn-primary" type="submit" style="height:36px;">${icon('plus')} Add Source</button>
+      </form>
+    </div>
+
+    <div class="surface-panel" style="margin-bottom:20px;">
+      <div class="table-wrap">
+        <table class="editorial-table">
+          <thead><tr><th>Board &amp; Portal</th><th>Sector / State</th><th>Type</th><th>Status</th><th>Last Checked</th><th>Active</th></tr></thead>
+          <tbody>
+            ${sources.map((s) => `
+              <tr>
+                <td>
+                  <div style="font-weight:700;">${escapeHtml(s.short_name)} — ${escapeHtml(s.name)}</div>
+                  <a class="row-sub" href="${escapeHtml(safeUrl(s.portal_url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.portal_url)} ${icon('external')}</a>
+                </td>
+                <td><div style="font-size:12.5px; font-weight:600;">${escapeHtml(s.category)}</div><div class="row-sub">${escapeHtml(s.state)}</div></td>
+                <td class="mono" style="text-transform:uppercase; font-size:11px;">${escapeHtml(s.feed_type)}</td>
+                <td>${badge(s.last_status)}</td>
+                <td class="muted">${escapeHtml(formatTimeAgo(s.last_checked_at))}</td>
+                <td><label class="switch"><input type="checkbox" data-action="toggle-source" data-id="${escapeHtml(s.id)}" ${s.enabled ? 'checked' : ''}><span class="slider"></span></label></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    ${runs.length ? `
+      <div class="surface-panel">
+        <div class="panel-pad" style="padding-bottom:10px;"><div class="section-kicker">Sync Audit Log</div></div>
+        <div class="table-wrap">
+          <table class="editorial-table">
+            <thead><tr><th>Run</th><th>Trigger</th><th>Status</th><th>Checked</th><th>Live</th><th>New Added</th></tr></thead>
+            <tbody>
+              ${runs.map((r) => `
+                <tr>
+                  <td class="mono">#${r.id} <span class="muted">${escapeHtml(formatTimeAgo(r.started_at))}</span></td>
+                  <td>${escapeHtml(r.reason)}</td>
+                  <td><span class="pill ${r.status === 'success' ? 'pill-live' : r.status === 'partial' ? 'pill-gold' : 'pill-muted'}">${escapeHtml(r.status)}</span></td>
+                  <td class="mono">${r.sources_checked}</td>
+                  <td class="mono">${r.sources_live}</td>
+                  <td class="mono">+${r.new_jobs_added}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    ` : ''}
+  `;
+}
+
+export function renderDetailDrawer(job, { savedIds, profile }) {
+  const isSaved = savedIds.has(job.id);
+  const elig = evaluateClientEligibility(job, profile);
+  const breakdown = Object.entries(job.vacancy_breakdown || {});
+  const fees = Object.entries(job.fees || {});
+  const relax = Object.entries(job.age_relaxation || {});
+
+  return `
+    <div class="detail-header">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px;">
+        <div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+            <span class="pill pill-gold">${escapeHtml(job.org_short)}</span>
+            <span class="pill pill-muted">${escapeHtml(job.category)}</span>
+            <span class="pill pill-muted">${escapeHtml(job.state)}</span>
+            ${job.data_origin === 'live_official' ? `<span class="pill pill-live">Live Official</span>` : `<span class="pill pill-muted">Reference</span>`}
+          </div>
+          <h2 style="margin:0; font-family:var(--font-serif); font-size:23px; font-weight:600; line-height:1.25;">${escapeHtml(job.title)}</h2>
+          <p class="muted" style="margin:5px 0 0; font-size:12.5px;">${escapeHtml(job.organization)} &bull; <span class="mono">${escapeHtml(job.advt_no)}</span></p>
+        </div>
+        <button class="icon-btn" data-action="close-detail" aria-label="Close details">${icon('x')}</button>
+      </div>
+    </div>
+
+    <div class="detail-body">
+      ${elig.status !== 'unknown' ? `
+        <div class="elig-box ${elig.status}">
+          <strong>Eligibility Check: ${escapeHtml(elig.label)}</strong>
+          <ul>${elig.reasons.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul>
+        </div>
+      ` : ''}
+
+      <div class="detail-section">
+        <h4>Vacancies &amp; Pay Scale</h4>
+        <table class="kv-table">
+          <tr><td>Total Vacancies</td><td class="mono">${escapeHtml(formatNumber(job.vacancies))}</td></tr>
+          <tr><td>Department</td><td>${escapeHtml(job.department)}</td></tr>
+          <tr><td>Pay / Salary Scale</td><td>${escapeHtml(job.salary_scale || 'See Official PDF')}</td></tr>
+          ${breakdown.length ? `<tr><td>Breakdown</td><td class="mono">${breakdown.map(([k, v]) => `${escapeHtml(k)}: ${escapeHtml(v)}`).join(' • ')}</td></tr>` : ''}
+        </table>
+      </div>
+
+      <div class="detail-section">
+        <h4>Important Dates</h4>
+        <table class="kv-table">
+          <tr><td>Notification Released</td><td class="mono">${escapeHtml(formatDateShort(job.notification_date))}</td></tr>
+          <tr><td>Application Start</td><td class="mono">${escapeHtml(formatDateShort(job.application_start_date))}</td></tr>
+          <tr><td>Closing Date</td><td class="mono">${escapeHtml(formatDateShort(job.application_end_date))} ${job.is_open ? `(${job.days_to_deadline}d left)` : '(Closed)'}</td></tr>
+          <tr><td>Exam Date</td><td class="mono">${job.exam_date ? escapeHtml(formatDateShort(job.exam_date)) : 'Notified later / No written exam'}</td></tr>
+        </table>
+      </div>
+
+      <div class="detail-section">
+        <h4>Eligibility &amp; Educational Qualifications</h4>
+        <p style="margin:0 0 8px; font-weight:600;">${escapeHtml(job.qualification_summary)}</p>
+        <p class="muted" style="margin:0; font-size:12.5px;">${escapeHtml(job.eligibility_details)}</p>
+      </div>
+
+      <div class="detail-section">
+        <h4>Age Limit &amp; Relaxation</h4>
+        <table class="kv-table">
+          <tr><td>Standard Age Limit</td><td class="mono">${job.min_age ?? '—'}–${job.max_age ?? '—'} years</td></tr>
+          ${relax.map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`).join('')}
+        </table>
+      </div>
+
+      <div class="detail-section">
+        <h4>Application Fees</h4>
+        <table class="kv-table">
+          ${fees.map(([k, v]) => `<tr><td>${escapeHtml(k === 'mode' ? 'Payment Mode' : k)}</td><td>${escapeHtml(v)}</td></tr>`).join('')}
+        </table>
+      </div>
+
+      <div class="detail-section">
+        <h4>Selection Process &amp; Exam Details</h4>
+        <div class="stage-list">
+          ${(job.selection_process || []).map((s, idx) => `${idx > 0 ? '<span class="muted">→</span>' : ''}<span class="stage-pill">${idx + 1}. ${escapeHtml(s)}</span>`).join('')}
+        </div>
+        <p style="margin:0; font-size:13px;">${escapeHtml(job.exam_details)}</p>
+      </div>
+
+      <div class="detail-section">
+        <h4>Official Links &amp; Notification PDF</h4>
+        <div style="display:flex; flex-wrap:wrap; gap:10px;">
+          <a class="btn-secondary" href="${escapeHtml(safeUrl(job.notification_pdf_url))}" target="_blank" rel="noopener noreferrer">${icon('fileText')} Notification PDF ${icon('external')}</a>
+          <a class="btn-secondary" href="${escapeHtml(safeUrl(job.official_website))}" target="_blank" rel="noopener noreferrer">Official Board Site ${icon('external')}</a>
+          <button class="btn-secondary" data-action="ask-about-job" data-id="${escapeHtml(job.id)}">${icon('sparkles')} Ask AI About This Job</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="detail-sticky-footer">
+      <button class="btn-secondary" data-action="bookmark" data-id="${escapeHtml(job.id)}">${isSaved ? icon('bookmarkFilled') : icon('bookmark')} ${isSaved ? 'Saved' : 'Save'}</button>
+      <a class="btn-primary" href="${escapeHtml(safeUrl(job.apply_url))}" target="_blank" rel="noopener noreferrer">Apply Now on Official Portal ${icon('external')}</a>
+    </div>
+  `;
+}
+
+export function renderAiMessage(msg) {
+  if (msg.role === 'user') return `<div class="msg user">${escapeHtml(msg.text)}</div>`;
+  const jobsHtml = Array.isArray(msg.jobs) && msg.jobs.length
+    ? `<div class="ai-job-cards">${msg.jobs.map((j) => {
+        const ev = j.evaluation;
+        const badge = ev && ev.status !== 'unknown'
+          ? `<span class="pill ${ev.status === 'eligible' ? 'pill-open' : ev.status === 'check' ? 'pill-gold' : 'pill-muted'}">${escapeHtml(ev.label)}</span>` : '';
+        return `
+          <div class="ai-mini-card">
+            <div style="display:flex; justify-content:space-between; gap:8px;">
+              <span class="ai-mini-title" data-action="open-detail" data-id="${escapeHtml(j.id)}">${escapeHtml(j.org_short)}: ${escapeHtml(j.title)}</span>
+              ${badge}
+            </div>
+            <div class="ai-mini-meta mono">${formatNumber(j.vacancies)} posts &bull; ${j.is_open ? `Closes ${formatDateShort(j.application_end_date)} (${j.days_to_deadline}d)` : 'Closed'}</div>
+            <div style="display:flex; gap:8px; margin-top:2px;">
+              <button class="btn-card-details" style="padding:4px 10px;" data-action="open-detail" data-id="${escapeHtml(j.id)}">Details</button>
+              <a class="btn-card-apply" style="padding:4px 12px;" href="${escapeHtml(safeUrl(j.apply_url))}" target="_blank" rel="noopener noreferrer">Apply ${icon('external')}</a>
+            </div>
+          </div>
+        `;
+      }).join('')}</div>` : '';
+  return `<div class="msg bot">${renderMarkdownLite(msg.text)}${jobsHtml}</div>`;
+}
