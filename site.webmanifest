@@ -1,0 +1,9 @@
+{
+  "name": "governmentjobupdates",
+  "short_name": "GovtJobUpdates",
+  "description": "Daily Indian Central Government, All-State PSC, PSU, Banking, Railway, Defence & Current Affairs updates.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#faf9f6",
+  "theme_color": "#0b192c"
+}
