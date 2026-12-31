@@ -90,10 +90,10 @@ function filterJobsLocally(jobs, params = {}, today) {
   }
 
   const sort = params.sort || 'newest';
-  if (sort === 'deadline') list.sort((a, b) => (a.is_open === b.is_open ? a.application_end_date.localeCompare(b.application_end_date) : a.is_open ? -1 : 1));
+  if (sort === 'deadline') list.sort((a, b) => ((a.is_date_verified ? 0 : 1) - (b.is_date_verified ? 0 : 1)) || String(a.application_end_date || '9999').localeCompare(String(b.application_end_date || '9999')));
   else if (sort === 'vacancies') list.sort((a, b) => (b.vacancies || 0) - (a.vacancies || 0));
   else if (sort === 'org') list.sort((a, b) => a.organization.localeCompare(b.organization));
-  else list.sort((a, b) => b.notification_date.localeCompare(a.notification_date) || (b.vacancies || 0) - (a.vacancies || 0));
+  else list.sort((a, b) => String(b.notification_date || '').localeCompare(String(a.notification_date || '')) || (b.vacancies || 0) - (a.vacancies || 0));
 
   const total = list.length;
   if (params.limit) {
