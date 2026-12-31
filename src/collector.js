@@ -1,13 +1,54 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { config, getTodayIST, addDays } = require('./config');
+const { config, getTodayIST, diffDays } = require('./config');
 const { getDb, insertJob, getSources } = require('./db');
 const { makeHash } = require('./seed');
+const { syncCurrentAffairs } = require('./currentAffairs');
 
-const RECRUITMENT_KEYWORDS = /\b(recruitment|vacancy|vacancies|notification|advt|advertisement|examination|exam|application|apply|hiring|walk-in|apprentice|officer|assistant|clerk|engineer|constable|inspector|scientist|teacher|nurse|probationary)\b/i;
+// Must look like an ACTUAL job opening / recruitment notice (not random nav/policy PDFs)
+const ACTIVE_VACANCY_KEYWORDS = /\b(recruitment|vacanc(?:y|ies)|advt|advertisement|walk[-\s]?in|apprentice(?:ship)?|applications?\s+(?:are\s+)?invited|apply\s+online|engagement\s+of|post(?:s)?\s+of|hiring|job\s+opening|executive\s+trainee|management\s+trainee|graduate\s+trainee|project\s+(?:scientist|associate|fellow|engineer)|young\s+professional|junior\s+research\s+fellow|jrf|medical\s+officer|nursing\s+officer|assistant\s+engineer|junior\s+engineer|constable|sub[-\s]?inspector|probationary\s+officer|clerk|stenographer|specialist\s+officer)\b/i;
+
+// Strictly reject non-vacancy pages, completed/result/admit-card notices, newsletters, menus & policies
+const REJECT_PATTERNS = new RegExp([
+  // Completed / post-application exam lifecycle notices
+  'admit\\s*card', 'hall\\s*ticket', 'call\\s*letter', 'e-?call', 'answer\\s*key',
+  'response\\s*sheet', 'objection', 'redressal', 'result(?:s)?\\b', 'score\\s*card',
+  'mark\\s*sheet', 'marks\\s+of', 'cut[\\s-]?off', 'merit\\s*list', 'waiting\\s*list',
+  'wait\\s*list', 'final\\s+select(?:ion|ed)', 'shortlisted', 'provisional\\s+select',
+  'interview\\s+(?:order|schedule|letter|call|result|venue|date)', 'appointment\\s+(?:order|letter)',
+  'joining\\s+(?:order|letter|instruction)', 'offer\\s+of\\s+appointment', 'skill\\s*test',
+  'trade\\s*test', 'typing\\s*test', 'document\\s+verification', 'documents?\\s+to\\s+be\\s+submitted',
+  'exam\\s+city', 'exam\\s+centre', 'exam\\s+center', 'information\\s+handout', 'handout\\s+for',
+  'mock\\s*test', 'syllabus', 'previous\\s+year', 'question\\s+paper', 'sample\\s+paper',
+  'cancelled', 'canceled', 'withdrawn', 'deferred', 'postponed', 'corrigendum', 'addendum',
+  // Non-job institutional / portal / policy / navigation noise
+  'annual\\s+report', 'technology\\s+bulletin', 'bulletin', 'newsletter', 'rajbhasha',
+  'investor', 'unclaimed\\s+amount', 'policy\\s+of\\s+claim', 'csr\\b', 'blacklisted',
+  'debarred', 'authorised\\s+signatory', 'authorized\\s+signatory', 'flowchart',
+  'employer\\s+registration', 'fee\\s+information', 'payment\\s+information',
+  'frequently\\s+asked', '\\bfaq\\b', '\\brti\\b', 'tender', '\\be-?auction\\b',
+  'privacy\\s+policy', 'terms\\s+of\\s+use', 'disclaimer', 'sitemap', 'copyright',
+  'contact\\s+us', 'about\\s+us', 'login\\b', 'sign\\s*in', 'register\\s+now', 'forgot\\s+password',
+  'grievance', 'vigilance', 'feedback', 'accessibility', 'gallery', 'press\\s+release',
+  'holiday', 'sainik\\s+school', 'aissee', 'entrance\\s+exam', 'admission\\b', 'phd\\s+admission',
+  'fellowship\\s+program', 'scholarship', 'archived', 'archive\\b', 'closed\\b',
+  'vacancies\\s*&\\s*results\\s+updated', 'descriptive\\s+notification',
+  '^\\s*(?:central\\s+recruitment|recruitment\\s+portal|direct\\s+recruitment|career(?:s)?|job\\s+opportunities|apply\\s+online|current\\s+openings|latest\\s+notifications|view\\s+all|read\\s+more)\\s*$',
+  // Generic regional portal landing links without specific notice
+  '^(?:eastern|western|northern|southern|north[-\s]?eastern)\\s+region[-\\w\\s,]+recruitment\\s*$',
+].join('|'), 'i');
+
+// Reject non-English Indic/Devanagari scripts or pure numeric counters (like "1407464 विद्यार्थी")
+const NON_ENGLISH_OR_COUNTER = /[\u0900-\u0DFF]|\b\d{5,}\s+\S{1,2}\b|^\d[\d,\s]+$/;
 
 const CAPTCHA_SIGNALS = /captcha|cloudflare|turnstile|hcaptcha|recaptcha|verify you are human|access denied|attention required/i;
+
+const MONTH_MAP = {
+  jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4,
+  may: 5, jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8,
+  sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12,
+};
 
 let syncInProgress = false;
 let schedulerTimer = null;
@@ -20,18 +61,102 @@ function decodeHtmlEntities(str = '') {
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
+    .replace(/&nbsp;/gi, ' ')
     .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
+function cleanNoticeTitle(raw) {
+  return decodeHtmlEntities(raw)
+    .replace(/\b(?:read\s+more|view\s+more|click\s+here|know\s+more|new\s*!|latest|more\s+details|download\s+pdf)\s*$/i, '')
+    .replace(/^[-•:|\s]+|[-•:|\s]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 190);
+}
+
 function resolveUrl(href, baseUrl) {
-  try {
-    return new URL(href, baseUrl).toString();
-  } catch {
-    return baseUrl;
+  try { return new URL(href, baseUrl).toString(); } catch { return baseUrl; }
+}
+
+function toValidIsoDate(y, m, d) {
+  const year = Number(y);
+  const month = Number(m);
+  const day = Number(d);
+  if (year < 2000 || year > 2035 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (dt.getUTCFullYear() !== year || dt.getUTCMonth() !== month - 1 || dt.getUTCDate() !== day) return null;
+  return dt.toISOString().slice(0, 10);
+}
+
+function extractDatesFromText(text) {
+  const found = [];
+  // DD.MM.YYYY or DD/MM/YYYY or DD-MM-YYYY
+  const numericRegex = /\b(\d{1,2})[./-](\d{1,2})[./-](20\d{2})\b/g;
+  let m;
+  while ((m = numericRegex.exec(text)) !== null) {
+    const iso = toValidIsoDate(m[3], m[2], m[1]);
+    if (iso) found.push({ iso, index: m.index, raw: m[0] });
   }
+  // 15 Dec 2026 or 15th December, 2026
+  const namedRegex = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)[,\s]+(20\d{2})\b/gi;
+  while ((m = namedRegex.exec(text)) !== null) {
+    const iso = toValidIsoDate(m[3], MONTH_MAP[m[2].toLowerCase()], m[1]);
+    if (iso) found.push({ iso, index: m.index, raw: m[0] });
+  }
+  return found.sort((a, b) => a.index - b.index);
+}
+
+function parseRealDeadline(text) {
+  const cueRegex = /(?:last\s+date|closing\s+date|closes?\s+on|extended\s+(?:till|up\s*to|until)|apply\s+(?:by|before|till|until)|due\s+date|deadline|valid\s+(?:till|up\s*to))[^\n;]{0,65}/gi;
+  let match;
+  while ((match = cueRegex.exec(text)) !== null) {
+    const dates = extractDatesFromText(match[0]);
+    if (dates.length > 0) return dates[dates.length - 1].iso;
+  }
+  return null;
+}
+
+function parseRealReleaseDate(text, fallbackDate = null) {
+  const datedCue = /(?:dated?|released?\s+on|published\s+on)\s*[:.]?\s*([^\n;]{0,30})/i.exec(text);
+  if (datedCue) {
+    const dates = extractDatesFromText(datedCue[1]);
+    if (dates.length > 0) return dates[0].iso;
+  }
+  return fallbackDate;
+}
+
+function isValidActiveNotice(title, description = '', today = getTodayIST()) {
+  const clean = cleanNoticeTitle(title);
+  if (clean.length < 22 || clean.length > 220) return { ok: false, reason: 'length' };
+  if (NON_ENGLISH_OR_COUNTER.test(clean)) return { ok: false, reason: 'non_english_or_counter' };
+
+  const combined = `${clean} ${description || ''}`;
+  if (REJECT_PATTERNS.test(clean)) return { ok: false, reason: 'rejected_pattern' };
+  if (!ACTIVE_VACANCY_KEYWORDS.test(clean)) return { ok: false, reason: 'no_vacancy_keyword' };
+
+  // Reject references to old years (2000–2025) unless 2026/2027 is clearly the active year
+  const years = (clean.match(/\b(20\d{2})\b/g) || []).map(Number);
+  const currentYear = Number(today.slice(0, 4));
+  if (years.length > 0 && Math.max(...years) < currentYear) {
+    return { ok: false, reason: 'old_year' };
+  }
+
+  // Reject if a parsed closing/extended deadline is ALREADY in the past!
+  const deadline = parseRealDeadline(combined);
+  if (deadline && diffDays(today, deadline) < 0) {
+    return { ok: false, reason: 'expired_deadline', deadline };
+  }
+
+  // Reject if the notice's own release/dated stamp is older than 60 days (likely stale archive link!)
+  const releaseDate = parseRealReleaseDate(combined, null);
+  if (releaseDate && diffDays(releaseDate, today) > 60) {
+    return { ok: false, reason: 'stale_notice_date', releaseDate };
+  }
+
+  return { ok: true, clean, deadline, releaseDate };
 }
 
 function inferQualifications(text) {
@@ -45,18 +170,18 @@ function inferQualifications(text) {
   if (/\b(m\.?sc|m\.?com|m\.?a\.?|mba|mca|post graduate|master)\b/i.test(text)) found.push('Post Graduate');
   if (/\b(b\.?sc|science)\b/i.test(text)) found.push('Science Graduate');
   if (/\b(commerce|b\.?com|ca|cfa|finance|account)\b/i.test(text)) found.push('Commerce / Finance');
-  if (found.length === 0 || /\b(graduate|degree|bachelor)\b/i.test(text)) found.push('Any Graduate');
+  if (/\b(graduate|degree|bachelor)\b/i.test(text)) found.push('Any Graduate');
   return Array.from(new Set(found));
 }
 
 function parseVacancyCount(text) {
-  const match = text.match(/(\d{1,3}(?:,\d{2,3})+|\d{1,5})\s*(?:posts?|vacanc(?:y|ies)|seats?)/i);
+  const match = text.match(/(\d{1,3}(?:,\d{2,3})+|\d{1,5})\s*(?:posts?|vacanc(?:y|ies)|seats?|positions?)/i);
   if (!match) return null;
   const num = Number(match[1].replace(/,/g, ''));
   return Number.isFinite(num) && num > 0 && num < 500000 ? num : null;
 }
 
-function parseRssItems(xml, source) {
+function parseRssItems(xml, source, today = getTodayIST()) {
   const items = [];
   const blockRegex = /<(?:item|entry)\b[^>]*>([\s\S]*?)<\/(?:item|entry)>/gi;
   let match;
@@ -67,31 +192,34 @@ function parseRssItems(xml, source) {
     const descMatch = block.match(/<(?:description|summary|content)[^>]*>([\s\S]*?)<\/(?:description|summary|content)>/i);
     const dateMatch = block.match(/<(?:pubDate|published|updated)[^>]*>([\s\S]*?)<\/(?:pubDate|published|updated)>/i);
 
-    const title = decodeHtmlEntities(titleMatch ? titleMatch[1] : '');
+    const rawTitle = decodeHtmlEntities(titleMatch ? titleMatch[1] : '');
     const rawLink = decodeHtmlEntities(linkMatch ? linkMatch[1] : source.portal_url);
     const description = decodeHtmlEntities(descMatch ? descMatch[1] : '');
-    if (!title || title.length < 10) continue;
-    if (!RECRUITMENT_KEYWORDS.test(`${title} ${description}`)) continue;
 
-    let notificationDate = getTodayIST();
+    let pubDate = null;
     if (dateMatch) {
       const parsed = new Date(decodeHtmlEntities(dateMatch[1]));
       if (!Number.isNaN(parsed.getTime())) {
-        notificationDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(parsed);
+        pubDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(parsed);
+        if (diffDays(pubDate, today) > 45) continue; // Skip old RSS items
       }
     }
 
+    const check = isValidActiveNotice(rawTitle, description, today);
+    if (!check.ok) continue;
+
     items.push({
-      title: title.slice(0, 180),
+      title: check.clean,
       url: resolveUrl(rawLink, source.portal_url),
       description: description.slice(0, 600),
-      notification_date: notificationDate,
+      notification_date: check.releaseDate || pubDate || today,
+      application_end_date: check.deadline || null,
     });
   }
-  return items.slice(0, 15);
+  return items.slice(0, 12);
 }
 
-function parseHtmlNotices(html, source) {
+function parseHtmlNotices(html, source, today = getTodayIST()) {
   const items = [];
   const seen = new Set();
   const linkRegex = /<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
@@ -99,23 +227,22 @@ function parseHtmlNotices(html, source) {
   while ((match = linkRegex.exec(html)) !== null) {
     const href = match[1].trim();
     if (/^(javascript:|mailto:|tel:)/i.test(href)) continue;
-    const text = decodeHtmlEntities(match[2]);
-    if (text.length < 18 || text.length > 220) continue;
-    if (!RECRUITMENT_KEYWORDS.test(text) && !/\.pdf(\?|$)/i.test(href)) continue;
-    if (/login|register|forgot|home|about|contact|rti|tender|archive|privacy/i.test(text)) continue;
+    const check = isValidActiveNotice(match[2], '', today);
+    if (!check.ok) continue;
 
     const fullUrl = resolveUrl(href, source.feed_url || source.portal_url);
-    const key = text.toLowerCase();
+    const key = check.clean.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
 
     items.push({
-      title: text.slice(0, 180),
+      title: check.clean,
       url: fullUrl,
-      description: `Automatically collected notice from ${source.name} (${source.short_name}). Verify full eligibility, fee structure, and closing dates in the official PDF.`,
-      notification_date: getTodayIST(),
+      description: `Collected directly from ${source.name} (${source.short_name}). Verify exact closing date, vacancies, fee structure, and eligibility in the official notification PDF before applying.`,
+      notification_date: check.releaseDate || today,
+      application_end_date: check.deadline || null,
     });
-    if (items.length >= 12) break;
+    if (items.length >= 10) break;
   }
   return items;
 }
@@ -123,11 +250,12 @@ function parseHtmlNotices(html, source) {
 function buildLiveJobRecord(item, source) {
   const today = getTodayIST();
   const combined = `${item.title} ${item.description}`;
-  const advtMatch = combined.match(/\b(?:advt|advertisement|notice|cen|crp|no)\.?\s*[:#-]?\s*([A-Z0-9][A-Z0-9/\-]{2,22})/i);
-  const advtNo = advtMatch ? advtMatch[1].toUpperCase() : `${source.short_name}-${today.replace(/-/g, '')}`;
+  const advtMatch = combined.match(/\b(?:advt|advertisement|notice|cen|crp)\.?\s*(?:no\.?)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9/:_\-]{2,26})/i);
+  const advtNo = advtMatch ? advtMatch[1].toUpperCase() : `${source.short_name}-${(item.notification_date || today).replace(/-/g, '')}`;
   const dedupHash = makeHash(advtNo, item.title, source.name);
   const shortId = crypto.createHash('sha1').update(dedupHash).digest('hex').slice(0, 10);
   const isPdf = /\.pdf(\?|$)/i.test(item.url);
+  const quals = inferQualifications(combined);
 
   return {
     id: `live-${source.id}-${shortId}`,
@@ -141,29 +269,23 @@ function buildLiveJobRecord(item, source) {
     state: source.state,
     vacancies: parseVacancyCount(combined),
     vacancy_breakdown: {},
-    qualification_levels: inferQualifications(combined),
-    qualification_summary: 'Check official notification PDF for exact qualification and experience criteria.',
-    eligibility_details: item.description || `Collected directly from ${source.name}. Please verify exact educational qualification, age cutoff, domicile rules, and reservation breakdown in the official notice.`,
-    min_age: 18,
-    max_age: 35,
-    age_reference_date: item.notification_date,
-    age_relaxation: {
-      'OBC (NCL)': '3 years (confirm in notice)',
-      'SC / ST': '5 years (confirm in notice)',
-      'PwBD': '10 years (confirm in notice)',
-    },
+    qualification_levels: quals,
+    qualification_summary: quals.length ? `${quals.join(', ')} (confirm full criteria in official PDF)` : 'Refer to Official Notification PDF for exact qualification criteria.',
+    eligibility_details: item.description || `Collected directly from ${source.name}. Please verify closing date, vacancies, fees, and eligibility in the official notice.`,
+    min_age: null,
+    max_age: null,
+    age_reference_date: null,
+    age_relaxation: { Note: 'Refer to Official Notification PDF for category-wise age limits and relaxations.' },
     salary_scale: 'Refer to Official Notification',
-    notification_date: item.notification_date,
-    application_start_date: item.notification_date,
-    application_end_date: addDays(item.notification_date, 21),
-    fee_last_date: addDays(item.notification_date, 21),
+    notification_date: item.notification_date || today,
+    application_start_date: null,
+    // CRITICAL HONESTY RULE: NEVER invent a fake +21 days future closing date!
+    application_end_date: item.application_end_date || null,
+    fee_last_date: null,
     exam_date: null,
-    fees: {
-      Note: 'Verify exact category-wise fee in official notification PDF',
-      mode: 'Official Portal',
-    },
+    fees: { Note: 'Verify exact category-wise fee in official notification PDF' },
     selection_process: ['Refer to Official Notification'],
-    exam_details: 'Automatically discovered from the official portal feed. Open the Official Notification PDF for complete syllabus, exam scheme, and selection stages.',
+    exam_details: 'Open the official notification link / PDF directly on the recruitment board portal to verify exact exam stages, dates, and whether applications are still open.',
     notification_pdf_url: isPdf ? item.url : source.portal_url,
     apply_url: isPdf ? source.portal_url : item.url,
     official_website: source.portal_url,
@@ -200,7 +322,7 @@ async function fetchSource(source, db) {
 
     const body = await response.text();
     if (CAPTCHA_SIGNALS.test(body.slice(0, 4000)) && body.length < 25000) {
-      const msg = 'Portal presented an anti-bot/CAPTCHA gate — open portal manually.';
+      const msg = 'Portal returned a CAPTCHA / anti-bot gate — visit portal manually.';
       db.prepare('UPDATE sources SET last_checked_at = ?, last_status = ?, last_message = ? WHERE id = ?')
         .run(checkedAt, 'blocked_or_captcha', msg, source.id);
       return { id: source.id, name: source.short_name, status: 'blocked_or_captcha', added: 0, duplicates: 0, message: msg };
@@ -214,16 +336,13 @@ async function fetchSource(source, db) {
     let duplicates = 0;
     for (const item of parsed) {
       const job = buildLiveJobRecord(item, source);
-      if (insertJob(db, job, { ignoreDuplicates: true })) {
-        added += 1;
-      } else {
-        duplicates += 1;
-      }
+      if (insertJob(db, job, { ignoreDuplicates: true })) added += 1;
+      else duplicates += 1;
     }
 
     const msg = parsed.length
-      ? `Checked live feed: ${parsed.length} matching notice(s), ${added} new, ${duplicates} already tracked.`
-      : 'Portal reachable, no new recruitment links matched parser patterns.';
+      ? `${parsed.length} verified recruitment notice(s) found (${added} new, ${duplicates} already tracked).`
+      : 'Reachable — no active recruitment links matched strict filter.';
 
     db.prepare(`
       UPDATE sources
@@ -235,7 +354,7 @@ async function fetchSource(source, db) {
   } catch (err) {
     const isAbort = err && err.name === 'AbortError';
     const msg = isAbort
-      ? `Timed out after ${config.SYNC_TIMEOUT_MS / 1000}s`
+      ? `Timed out after ${config.SYNC_TIMEOUT_MS / 1000}s (common on overseas cloud IPs)`
       : `Unreachable (${err?.cause?.code || err?.code || err?.message || 'network error'})`;
 
     db.prepare('UPDATE sources SET last_checked_at = ?, last_status = ?, last_message = ? WHERE id = ?')
@@ -247,17 +366,12 @@ async function fetchSource(source, db) {
 }
 
 async function runSync({ reason = 'manual', sourceIds = null } = {}) {
-  if (syncInProgress) {
-    return { skipped: true, reason: 'A sync run is already in progress.' };
-  }
+  if (syncInProgress) return { skipped: true, reason: 'A sync run is already in progress.' };
 
   syncInProgress = true;
   const db = getDb();
   const startedAt = new Date().toISOString();
-  const runInfo = db.prepare(`
-    INSERT INTO sync_runs (started_at, reason, status)
-    VALUES (?, ?, 'running')
-  `).run(startedAt, reason);
+  const runInfo = db.prepare('INSERT INTO sync_runs (started_at, reason, status) VALUES (?, ?, \'running\')').run(startedAt, reason);
   const runId = Number(runInfo.lastInsertRowid);
 
   try {
@@ -268,11 +382,19 @@ async function runSync({ reason = 'manual', sourceIds = null } = {}) {
     }
 
     const summary = [];
-    // Run in small polite batches of 4 concurrent requests
     for (let i = 0; i < sources.length; i += 4) {
       const batch = sources.slice(i, i + 4);
       const results = await Promise.all(batch.map((src) => fetchSource(src, db)));
       summary.push(...results);
+    }
+
+    // Also refresh Daily Current Affairs feeds on full sync
+    let caAdded = 0;
+    if (!sourceIds) {
+      try {
+        const caRes = await syncCurrentAffairs(db);
+        caAdded = caRes.added || 0;
+      } catch { /* non-fatal */ }
     }
 
     const sourcesLive = summary.filter((s) => s.status === 'live').length;
@@ -287,69 +409,35 @@ async function runSync({ reason = 'manual', sourceIds = null } = {}) {
       SET finished_at = ?, status = ?, sources_checked = ?, sources_live = ?,
           sources_unreachable = ?, new_jobs_added = ?, duplicates_skipped = ?, summary_json = ?
       WHERE id = ?
-    `).run(
-      finishedAt,
-      status,
-      summary.length,
-      sourcesLive,
-      sourcesUnreachable,
-      newJobsAdded,
-      duplicatesSkipped,
-      JSON.stringify(summary),
-      runId
-    );
+    `).run(finishedAt, status, summary.length, sourcesLive, sourcesUnreachable, newJobsAdded, duplicatesSkipped, JSON.stringify(summary), runId);
 
-    return {
-      run_id: runId,
-      started_at: startedAt,
-      finished_at: finishedAt,
-      reason,
-      status,
-      sources_checked: summary.length,
-      sources_live: sourcesLive,
-      sources_unreachable: sourcesUnreachable,
-      new_jobs_added: newJobsAdded,
-      duplicates_skipped: duplicatesSkipped,
-      summary,
-    };
+    return { run_id: runId, started_at: startedAt, finished_at: finishedAt, reason, status, sources_checked: summary.length, sources_live: sourcesLive, sources_unreachable: sourcesUnreachable, new_jobs_added: newJobsAdded, duplicates_skipped: duplicatesSkipped, current_affairs_added: caAdded, summary };
   } finally {
     syncInProgress = false;
   }
 }
 
 function getSyncState() {
-  const intervalMs = config.AUTO_SYNC_INTERVAL_HOURS * 3600 * 1000;
   return {
     in_progress: syncInProgress,
     auto_sync_enabled: config.AUTO_SYNC_ENABLED,
     interval_hours: config.AUTO_SYNC_INTERVAL_HOURS,
     next_scheduled_hint: config.AUTO_SYNC_ENABLED ? `Every ${config.AUTO_SYNC_INTERVAL_HOURS} hours` : 'Disabled',
-    interval_ms: intervalMs,
   };
 }
 
 function startScheduler() {
   if (!config.AUTO_SYNC_ENABLED || schedulerTimer) return;
   const intervalMs = config.AUTO_SYNC_INTERVAL_HOURS * 3600 * 1000;
-
   if (config.AUTO_SYNC_ON_START) {
-    setTimeout(() => {
-      runSync({ reason: 'startup' }).catch(() => {});
-    }, 3000);
+    setTimeout(() => { runSync({ reason: 'startup' }).catch(() => {}); }, 2500);
   }
-
-  schedulerTimer = setInterval(() => {
-    runSync({ reason: 'scheduled' }).catch(() => {});
-  }, intervalMs);
-
+  schedulerTimer = setInterval(() => { runSync({ reason: 'scheduled' }).catch(() => {}); }, intervalMs);
   if (schedulerTimer.unref) schedulerTimer.unref();
 }
 
 function stopScheduler() {
-  if (schedulerTimer) {
-    clearInterval(schedulerTimer);
-    schedulerTimer = null;
-  }
+  if (schedulerTimer) { clearInterval(schedulerTimer); schedulerTimer = null; }
 }
 
 module.exports = {
@@ -359,4 +447,7 @@ module.exports = {
   stopScheduler,
   parseRssItems,
   parseHtmlNotices,
+  isValidActiveNotice,
+  parseRealDeadline,
+  cleanNoticeTitle,
 };
