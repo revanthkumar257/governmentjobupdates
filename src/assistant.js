@@ -71,7 +71,10 @@ function scoreJobRelevance(job, messageLower, profile) {
 
   if (/\btoday|latest|new|recent\b/.test(messageLower) && job.is_new_today) score += 25;
   if (/\bclosing|deadline|last date|urgent|soon|this week\b/.test(messageLower) && job.is_closing_soon) score += 25;
-  if (/\bpsu|maharatna|navratna|ongc|ntpc|hal|iocl|drdo|isro\b/.test(messageLower) && job.category === 'PSUs & Engineering') score += 28;
+  if (/\bpsu|maharatna|navratna|ongc|ntpc|hal|iocl|drdo|isro|sail|bhel|gail|pgcil|barc|bel|cil|npcil\b/.test(messageLower)) {
+    if (job.category === 'PSUs & Engineering') score += 35;
+    else score -= 30;
+  }
   if (/\bno gate|without gate\b/.test(messageLower) && /not mandatory|no gate/i.test(hay)) score += 30;
   if (/\bno fee|zero fee|free\b/.test(messageLower) && /nil|no fee|zero fee/i.test(JSON.stringify(job.fees))) score += 22;
   if (/\bno interview\b/.test(messageLower) && /no interview/i.test(hay)) score += 24;
@@ -82,7 +85,7 @@ function scoreJobRelevance(job, messageLower, profile) {
   else if (evalResult.status === 'ineligible' && /\b(qualify|eligible|match|for me)\b/.test(messageLower)) score -= 35;
 
   if (job.is_open) score += 5;
-  else score -= 25;
+  else score -= 45;
 
   return { score, evaluation: evalResult };
 }
@@ -165,7 +168,9 @@ function buildLocalAssistantReply({ message, focusedJob, matchedJobs, profile, t
     const ev = job.evaluation && job.evaluation.status !== 'unknown'
       ? ` — ${job.evaluation.status === 'eligible' ? '✅ Eligible' : job.evaluation.status === 'check' ? '⚠️ Check Notes' : '❌ Outside Limits'}`
       : '';
-    const dl = job.is_open ? `${job.days_to_deadline}d left (${job.application_end_date})` : `closed ${job.application_end_date}`;
+    const dl = job.is_date_verified
+      ? (job.is_open ? `${job.days_to_deadline}d left (${job.application_end_date})` : `closed ${job.application_end_date}`)
+      : 'verify closing date in official PDF';
     lines.push(`- **${job.org_short}: ${job.title}** (${job.vacancies ? job.vacancies.toLocaleString('en-IN') + ' posts' : 'See PDF'}, ${dl})${ev}`);
   }
   lines.push('', 'Click any card below to inspect full details, official PDF, or go straight to **Apply Now**.');
@@ -227,9 +232,11 @@ async function handleAssistantQuery(db, { message, profile = {}, jobId = null } 
       .sort((a, b) => b._score - a._score || a.days_to_deadline - b.days_to_deadline);
 
     if (/\bclosing|deadline|last date|urgent|this week\b/.test(lower)) {
-      matchedJobs = scored.filter((j) => j.is_open && j.days_to_deadline <= 10);
+      matchedJobs = scored.filter((j) => j.is_date_verified && j.is_open && j.days_to_deadline <= 10);
       if (!matchedJobs.length) matchedJobs = scored.filter((j) => j.is_open);
-      matchedJobs.sort((a, b) => a.days_to_deadline - b.days_to_deadline);
+      matchedJobs.sort((a, b) => (a.days_to_deadline ?? 999) - (b.days_to_deadline ?? 999));
+    } else if (/\bpsu|maharatna|navratna\b/.test(lower)) {
+      matchedJobs = scored.filter((j) => j.category === 'PSUs & Engineering');
     } else if (/\btoday|released today|new today\b/.test(lower)) {
       const todays = scored.filter((j) => j.is_new_today);
       matchedJobs = todays.length ? todays : scored.slice(0, 6);
