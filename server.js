@@ -13,10 +13,12 @@ const {
   getStatesDirectory,
   getDashboardSummary,
   getDateWiseFeed,
+  queryCurrentAffairs,
   getSources,
   getSyncRuns,
 } = require('./src/db');
 const { runSync, getSyncState, startScheduler, stopScheduler } = require('./src/collector');
+const { syncCurrentAffairs } = require('./src/currentAffairs');
 const { handleAssistantQuery, getAssistantStatus } = require('./src/assistant');
 
 const MIME_TYPES = {
@@ -43,11 +45,7 @@ function readJsonBody(req, maxBytes = 1024 * 1024) {
     const chunks = [];
     req.on('data', (chunk) => {
       size += chunk.length;
-      if (size > maxBytes) {
-        reject(Object.assign(new Error('Request body too large'), { statusCode: 413 }));
-        req.destroy();
-        return;
-      }
+      if (size > maxBytes) { reject(Object.assign(new Error('Request body too large'), { statusCode: 413 })); req.destroy(); return; }
       chunks.push(chunk);
     });
     req.on('end', () => {
@@ -60,39 +58,23 @@ function readJsonBody(req, maxBytes = 1024 * 1024) {
 }
 
 function isValidHttpUrl(raw) {
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
+  try { const p = new URL(raw); return p.protocol === 'https:' || p.protocol === 'http:'; } catch { return false; }
 }
 
 function serveStatic(res, urlPath) {
   let cleanPath = urlPath.split('?')[0];
-  try { cleanPath = decodeURIComponent(cleanPath); }
-  catch { res.writeHead(400); res.end('Bad Request'); return; }
-
+  try { cleanPath = decodeURIComponent(cleanPath); } catch { res.writeHead(400); res.end('Bad Request'); return; }
   if (cleanPath === '/' || cleanPath === '') cleanPath = '/index.html';
   const publicRoot = path.resolve(config.PUBLIC_DIR);
   const candidate = path.resolve(publicRoot, `.${cleanPath}`);
-  if (!candidate.startsWith(publicRoot + path.sep) && candidate !== publicRoot) {
-    res.writeHead(403);
-    res.end('Forbidden');
-    return;
-  }
-
+  if (!candidate.startsWith(publicRoot + path.sep) && candidate !== publicRoot) { res.writeHead(403); res.end('Forbidden'); return; }
   let filePath = candidate;
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     if (!path.extname(cleanPath)) filePath = path.join(publicRoot, 'index.html');
     else { res.writeHead(404); res.end('Not Found'); return; }
   }
-
   const ext = path.extname(filePath).toLowerCase();
-  res.writeHead(200, {
-    'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-    'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300',
-  });
+  res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream', 'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300' });
   fs.createReadStream(filePath).pipe(res);
 }
 
@@ -103,13 +85,27 @@ async function handleApi(req, res, url) {
 
   try {
     if (pathname === '/api/health' && method === 'GET') {
-      return sendJson(res, 200, { status: 'ok', app: 'governmentjobupdates', today_ist: getTodayIST(), now_ist: getNowISTString(), assistant: getAssistantStatus(), sync: getSyncState() });
+      return sendJson(res, 200, { status: 'ok', app: 'governmentjobupdates', today_ist: getTodayIST(), now_ist: getNowISTString(), seed_demo_data: config.SEED_DEMO_DATA, assistant: getAssistantStatus(), sync: getSyncState() });
     }
     if (pathname === '/api/dashboard' && method === 'GET') {
       return sendJson(res, 200, { ...getDashboardSummary(db), sync: getSyncState(), assistant: getAssistantStatus() });
     }
     if (pathname === '/api/states' && method === 'GET') {
       return sendJson(res, 200, { states: getStatesDirectory(db) });
+    }
+    if (pathname === '/api/current-affairs' && method === 'GET') {
+      const sp = url.searchParams;
+      return sendJson(res, 200, queryCurrentAffairs(db, {
+        exam: sp.get('exam') || 'all',
+        topic: sp.get('topic') || 'all',
+        scope: sp.get('scope') || 'all',
+        days: sp.get('days') || 7,
+        date: sp.get('date') || '',
+        q: sp.get('q') || '',
+      }));
+    }
+    if (pathname === '/api/current-affairs/sync' && method === 'POST') {
+      return sendJson(res, 200, await syncCurrentAffairs(db));
     }
     if (pathname === '/api/jobs/facets' && method === 'GET') {
       return sendJson(res, 200, getFilterFacets(db));
@@ -126,9 +122,9 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, queryJobs(db, {
         q: sp.get('q') || '', qualification: sp.get('qualification') || 'all', category: sp.get('category') || 'all',
         department: sp.get('department') || 'all', state: sp.get('state') || 'all', exactState: sp.get('exactState') || 'all',
-        organization: sp.get('organization') || 'all', origin: sp.get('origin') || 'all',
+        organization: sp.get('organization') || 'all', origin: sp.get('origin') || 'all', dateStatus: sp.get('dateStatus') || 'all',
         date: sp.get('date') || '', dateFrom: sp.get('dateFrom') || '', dateTo: sp.get('dateTo') || '',
-        deadline: sp.get('deadline') || '', sort: sp.get('sort') || 'newest',
+        deadline: sp.get('deadline') || '', sort: sp.get('sort') || 'newest', includeClosed: sp.get('includeClosed') || 'false',
         limit: sp.get('limit') || undefined, offset: sp.get('offset') || 0,
       }));
     }
@@ -156,7 +152,6 @@ async function handleApi(req, res, url) {
       const portalUrl = portalUrlInput || feedUrlInput;
       const feedUrl = feedUrlInput || portalUrlInput;
       const feedType = body.feed_type === 'rss' ? 'rss' : 'html';
-
       if (!name || !isValidHttpUrl(portalUrl) || !isValidHttpUrl(feedUrl)) {
         return sendJson(res, 400, { error: 'Please provide a valid source name and http/https URL.' });
       }
@@ -205,7 +200,7 @@ if (require.main === module) {
   startScheduler();
   server.listen(config.PORT, config.HOST, () => {
     console.log(`governmentjobupdates server running at http://${config.HOST}:${config.PORT}`);
-    console.log(`IST Date: ${getTodayIST()} | Auto-sync: ${config.AUTO_SYNC_ENABLED ? `every ${config.AUTO_SYNC_INTERVAL_HOURS}h` : 'disabled'}`);
+    console.log(`IST Date: ${getTodayIST()} | Demo Seed: ${config.SEED_DEMO_DATA} | Auto-sync: ${config.AUTO_SYNC_ENABLED ? `every ${config.AUTO_SYNC_INTERVAL_HOURS}h` : 'disabled'}`);
     console.log(`AI Assistant: ${getAssistantStatus().active_engine}`);
   });
   const shutdown = () => { stopScheduler(); server.close(() => process.exit(0)); };
