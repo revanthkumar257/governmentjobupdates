@@ -17,18 +17,20 @@ export function renderJobCard(job, { savedIds, profile }) {
   const catCls = categoryColorClass(job.category);
 
   let statusPill = '';
-  if (!job.is_open) statusPill = `<span class="pill pill-muted">Closed</span>`;
+  if (!job.is_date_verified) statusPill = `<span class="pill pill-live" title="Official live notice — open notice to confirm closing date">Live Notice</span>`;
+  else if (!job.is_open) statusPill = `<span class="pill pill-muted">Closed</span>`;
   else if (job.days_to_deadline === 0) statusPill = `<span class="pill pill-urgent">Closes Today</span>`;
   else if (job.days_to_deadline <= 5) statusPill = `<span class="pill pill-urgent">${job.days_to_deadline}d left</span>`;
-  else if (job.is_new_today) statusPill = `<span class="pill pill-gold">New Today</span>`;
-  else statusPill = `<span class="pill pill-open">Open</span>`;
+  else statusPill = `<span class="pill pill-open">Verified Open</span>`;
 
   let eligPill = '';
   if (elig.status === 'eligible') eligPill = `<span class="pill pill-open">✓ Eligible</span>`;
   else if (elig.status === 'check') eligPill = `<span class="pill pill-gold">Check Notes</span>`;
   else if (elig.status === 'ineligible') eligPill = `<span class="pill pill-muted">Outside Criteria</span>`;
 
-  const qualShort = (job.qualification_levels || [])[0] || 'See PDF';
+  const vacLabel = job.vacancies ? formatNumber(job.vacancies) : 'Per Notice';
+  const qualShort = (job.qualification_levels || [])[0] || 'In Notice';
+  const lastDateLabel = job.is_date_verified ? formatDateShort(job.application_end_date) : 'Open Notice';
 
   return `
     <article class="job-card" data-job-id="${escapeHtml(job.id)}">
@@ -51,13 +53,12 @@ export function renderJobCard(job, { savedIds, profile }) {
         ${statusPill}
         <span class="pill pill-muted">${escapeHtml(job.category)}</span>
         ${eligPill}
-        ${job.data_origin === 'live_official' ? `<span class="pill pill-live">Live Official</span>` : ''}
       </div>
 
       <div class="card-stats">
         <div>
           <div class="cs-label">Vacancies</div>
-          <div class="cs-val mono">${escapeHtml(formatNumber(job.vacancies))}</div>
+          <div class="cs-val mono">${escapeHtml(vacLabel)}</div>
         </div>
         <div>
           <div class="cs-label">Qualification</div>
@@ -65,7 +66,7 @@ export function renderJobCard(job, { savedIds, profile }) {
         </div>
         <div>
           <div class="cs-label">Last Date</div>
-          <div class="cs-val mono">${escapeHtml(formatDateShort(job.application_end_date))}</div>
+          <div class="cs-val mono" title="${job.is_date_verified ? escapeHtml(job.application_end_date) : 'Open official notice to confirm exact last date'}">${escapeHtml(lastDateLabel)}</div>
         </div>
       </div>
 
@@ -111,8 +112,8 @@ export function renderJobsTable(jobs, { savedIds }) {
                   </td>
                   <td class="mono" style="font-weight:600;">${escapeHtml(formatNumber(j.vacancies))}</td>
                   <td class="mono" ${dlClass}>
-                    ${escapeHtml(formatDateShort(j.application_end_date))}
-                    <div class="row-sub">${j.is_open ? `${j.days_to_deadline}d left` : 'Closed'}</div>
+                    ${j.is_date_verified ? escapeHtml(formatDateShort(j.application_end_date)) : 'Check PDF'}
+                    <div class="row-sub">${!j.is_date_verified ? 'Verify on portal' : j.is_open ? `${j.days_to_deadline}d left` : 'Closed'}</div>
                   </td>
                   <td>
                     <div style="display:flex; align-items:center; gap:6px;">
@@ -158,9 +159,9 @@ export function renderDashboard(data, state) {
         <h1 class="hero-headline">Every Indian government vacancy, <em>verified &amp; organized</em> daily.</h1>
         <p class="hero-sub">Track Central Government, all 28 State PSCs, Maharatna &amp; Navratna PSUs, Banking, Railways, Defence, and Health notifications in one calm, reliable workspace.</p>
         <div class="hero-actions">
-          <button class="btn-primary" data-route-go="by-date">Browse Today's Releases ${icon('arrowRight')}</button>
-          <button class="btn-secondary" data-action="open-ai">${icon('sparkles')} Check My Eligibility</button>
-          <button class="btn-ghost" data-route-go="states">Explore All States</button>
+          <button class="btn-primary" data-route-go="by-date">Browse Today's Notices ${icon('arrowRight')}</button>
+          <button class="btn-secondary" data-route-go="current-affairs">Daily Current Affairs</button>
+          <button class="btn-ghost" data-action="open-ai">${icon('sparkles')} AI Assistant</button>
         </div>
       </div>
 
@@ -172,24 +173,24 @@ export function renderDashboard(data, state) {
         <div class="briefing-grid">
           <div class="b-stat" data-route-go="by-date">
             <div class="b-stat-num">${formatNumber(metrics.today_count)}</div>
-            <div class="b-stat-label">Released Today (${formatNumber(metrics.today_vacancies)} posts)</div>
+            <div class="b-stat-label">Notices Found Today</div>
           </div>
           <div class="b-stat" data-route-go="jobs">
-            <div class="b-stat-num">${formatNumber(metrics.open_jobs)}</div>
-            <div class="b-stat-label">Open Notifications</div>
+            <div class="b-stat-num">${formatNumber(metrics.active_notices)}</div>
+            <div class="b-stat-label">Active Notices (${metrics.verified_deadline_count} verified date)</div>
           </div>
-          <div class="b-stat" data-route-go="jobs">
-            <div class="b-stat-num">${formatNumber(metrics.total_open_vacancies)}</div>
-            <div class="b-stat-label">Total Open Vacancies</div>
+          <div class="b-stat" data-route-go="current-affairs">
+            <div class="b-stat-num">${formatNumber(metrics.ca_today || metrics.ca_total)}</div>
+            <div class="b-stat-label">Current Affairs (${formatNumber(metrics.ca_total)} this week)</div>
           </div>
           <div class="b-stat" data-route-go="deadlines">
             <div class="b-stat-num">${formatNumber(metrics.closing_soon_count)}</div>
-            <div class="b-stat-label">Closing in 7 Days</div>
+            <div class="b-stat-label">Verified Closing in 7d</div>
           </div>
         </div>
         <div class="briefing-foot">
           <span>${escapeHtml(syncLine)}</span>
-          <span>${metrics.live_official_count} live &bull; ${metrics.curated_count} reference</span>
+          <span>Live official notices only &bull; expired hidden</span>
         </div>
       </aside>
     </section>
@@ -366,6 +367,7 @@ export function renderJobsDirectory(result, facets, state) {
   if (f.qualification !== 'all') activeChips.push(['qualification', f.qualification]);
   if (f.organization !== 'all') activeChips.push(['organization', f.organization]);
   if (f.deadline !== 'all') activeChips.push(['deadline', `Deadline: ${f.deadline}`]);
+  if (f.dateStatus && f.dateStatus !== 'all') activeChips.push(['dateStatus', f.dateStatus === 'verified' ? 'Verified Dates Only' : 'Check PDF']);
 
   return `
     <div class="page-header">
@@ -389,7 +391,8 @@ export function renderJobsDirectory(result, facets, state) {
         <label class="field"><span>State (incl. All India)</span><select data-filter="state">${opt('all', f.state, 'All States & UTs')}${facets.states.map((s) => opt(s, f.state)).join('')}</select></label>
         <label class="field"><span>Qualification</span><select data-filter="qualification">${opt('all', f.qualification, 'All Qualifications')}${facets.qualifications.map((q) => opt(q, f.qualification)).join('')}</select></label>
         <label class="field"><span>Organization</span><select data-filter="organization">${opt('all', f.organization, 'All Boards')}${facets.organizations.map((o) => opt(o.short_name, f.organization, `${o.short_name} — ${o.name}`)).join('')}</select></label>
-        <label class="field"><span>Deadline</span><select data-filter="deadline">${opt('all', f.deadline, 'Any Deadline')}${opt('open', f.deadline, 'Open Only')}${opt('today', f.deadline, 'Closing Today')}${opt('7days', f.deadline, 'Next 7 Days')}${opt('30days', f.deadline, 'Next 30 Days')}${opt('closed', f.deadline, 'Closed Archive')}</select></label>
+        <label class="field"><span>Date Status</span><select data-filter="dateStatus">${opt('all', f.dateStatus || 'all', 'All Active Notices')}${opt('verified', f.dateStatus || 'all', 'Verified Closing Date')}${opt('check_pdf', f.dateStatus || 'all', 'Verify Date in PDF')}</select></label>
+        <label class="field"><span>Deadline</span><select data-filter="deadline">${opt('all', f.deadline, 'Any Deadline')}${opt('today', f.deadline, 'Closing Today')}${opt('7days', f.deadline, 'Next 7 Days')}${opt('30days', f.deadline, 'Next 30 Days')}${opt('closed', f.deadline, 'Closed Archive')}</select></label>
         <label class="field"><span>Sort By</span><select data-filter="sort">${opt('newest', f.sort, 'Newest First')}${opt('deadline', f.sort, 'Closing Soonest')}${opt('vacancies', f.sort, 'Most Vacancies')}${opt('org', f.sort, 'Organization A–Z')}</select></label>
       </div>
       <div class="filter-bar-footer">
@@ -417,12 +420,13 @@ export function renderJobsDirectory(result, facets, state) {
 
 export function renderStatesDirectory(data) {
   const states = data.states || [];
+  const allIndiaOpen = (states.find((s) => s.state === 'All India') || {}).open_jobs || 0;
   return `
     <div class="page-header">
       <div>
-        <div class="section-kicker">Nationwide Coverage</div>
-        <h1 class="page-title">All States &amp; Central Boards</h1>
-        <p class="page-subtitle">Direct access to Public Service Commissions and official job boards across all 28 Indian states, J&amp;K, Delhi, and All-India Central agencies.</p>
+        <div class="section-kicker">Nationwide Multi-Department Coverage</div>
+        <h1 class="page-title">All States &amp; Central Departments</h1>
+        <p class="page-subtitle">Tracks State PSCs, Subordinate Selection Boards, Police Boards, High Courts, Teaching, Health, Power Utilities &amp; All-India Central/PSU agencies across all 28 states, Delhi &amp; J&amp;K.</p>
       </div>
       <input id="state-filter-input" type="search" placeholder="Filter states…" style="height:38px; padding:0 14px; border-radius:999px; border:1px solid var(--border); background:var(--surface); width:220px;">
     </div>
@@ -432,16 +436,18 @@ export function renderStatesDirectory(data) {
         <div class="state-card" data-state-name="${escapeHtml(s.state.toLowerCase())}">
           <div class="state-card-top">
             <h3>${escapeHtml(s.state)}</h3>
-            <span class="pill ${s.open_jobs > 0 ? 'pill-open' : 'pill-muted'}">${s.open_jobs} open</span>
+            <span class="pill ${s.open_jobs > 0 ? 'pill-open' : 'pill-muted'}">${s.state === 'All India' ? `${s.open_jobs} active` : `${s.open_jobs} state`}</span>
           </div>
           <div class="muted" style="font-size:12px;">
-            ${s.open_vacancies > 0 ? `<span class="mono" style="font-weight:600;color:var(--text);">${formatNumber(s.open_vacancies)}</span> open vacancies tracked` : 'Official portal monitored for new releases'}
+            ${s.state === 'All India'
+              ? `${s.boards.length} Central, PSU, Banking, Railway, Defence &amp; Health agencies`
+              : `${s.boards.length} dept(s) tracked` + (allIndiaOpen > 0 ? ` &bull; +<strong>${allIndiaOpen}</strong> All-India jobs eligible` : '')}
           </div>
           <div class="board-link-list">
-            ${s.boards.slice(0, 6).map((b) => `
+            ${s.boards.slice(0, 8).map((b) => `
               <a class="board-link" href="${escapeHtml(safeUrl(b.portal_url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.short_name)} ${icon('external')}</a>
             `).join('')}
-            ${s.boards.length > 6 ? `<span class="board-link">+${s.boards.length - 6} more</span>` : ''}
+            ${s.boards.length > 8 ? `<span class="board-link">+${s.boards.length - 8} more</span>` : ''}
           </div>
           <button class="btn-card-details" style="align-self:flex-start; margin-top:auto;" data-quick-state="${escapeHtml(s.state)}">
             View ${escapeHtml(s.state === 'All India' ? 'Central & PSU' : s.state)} Jobs ${icon('arrowRight')}
@@ -531,6 +537,7 @@ export function renderSources(data) {
                 <td>
                   <div style="font-weight:700;">${escapeHtml(s.short_name)} — ${escapeHtml(s.name)}</div>
                   <a class="row-sub" href="${escapeHtml(safeUrl(s.portal_url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.portal_url)} ${icon('external')}</a>
+                  ${s.last_message ? `<div class="source-err-msg">${escapeHtml(s.last_message)}</div>` : ''}
                 </td>
                 <td><div style="font-size:12.5px; font-weight:600;">${escapeHtml(s.category)}</div><div class="row-sub">${escapeHtml(s.state)}</div></td>
                 <td class="mono" style="text-transform:uppercase; font-size:11px;">${escapeHtml(s.feed_type)}</td>
@@ -616,7 +623,7 @@ export function renderDetailDrawer(job, { savedIds, profile }) {
         <table class="kv-table">
           <tr><td>Notification Released</td><td class="mono">${escapeHtml(formatDateShort(job.notification_date))}</td></tr>
           <tr><td>Application Start</td><td class="mono">${escapeHtml(formatDateShort(job.application_start_date))}</td></tr>
-          <tr><td>Closing Date</td><td class="mono">${escapeHtml(formatDateShort(job.application_end_date))} ${job.is_open ? `(${job.days_to_deadline}d left)` : '(Closed)'}</td></tr>
+          <tr><td>Closing Date</td><td class="mono">${job.is_date_verified ? `${escapeHtml(formatDateShort(job.application_end_date))} ${job.is_open ? `(${job.days_to_deadline}d left)` : '(Closed)'}` : 'Not stated in link — verify in official PDF'}</td></tr>
           <tr><td>Exam Date</td><td class="mono">${job.exam_date ? escapeHtml(formatDateShort(job.exam_date)) : 'Notified later / No written exam'}</td></tr>
         </table>
       </div>
@@ -664,6 +671,105 @@ export function renderDetailDrawer(job, { savedIds, profile }) {
       <button class="btn-secondary" data-action="bookmark" data-id="${escapeHtml(job.id)}">${isSaved ? icon('bookmarkFilled') : icon('bookmark')} ${isSaved ? 'Saved' : 'Save'}</button>
       <a class="btn-primary" href="${escapeHtml(safeUrl(job.apply_url))}" target="_blank" rel="noopener noreferrer">Apply Now on Official Portal ${icon('external')}</a>
     </div>
+  `;
+}
+
+export function renderCurrentAffairs(data, state) {
+  const f = state.caFilters || { exam: 'all', topic: 'all', scope: 'all', days: '7', q: '' };
+  const examTabs = [
+    ['all', 'All Headlines'],
+    ['UPSC CSE', 'UPSC CSE'],
+    ['SSC CGL', 'SSC CGL / CHSL'],
+    ['Banking', 'Banking (IBPS/SBI/RBI)'],
+    ['RRB', 'RRB Railways'],
+    ['State PSCs', 'State PSCs'],
+    ['Defence', 'Defence (CDS/AFCAT)'],
+  ];
+  const topics = ['all', 'Polity & Governance', 'Economy & Banking', 'International', 'Science & Tech', 'Defence & Security', 'Environment', 'Sports & Awards', 'National Affairs'];
+  const items = data.items || [];
+  const savedCa = state.savedCaIds || new Set();
+
+  return `
+    <div class="page-header">
+      <div>
+        <div class="section-kicker">India &amp; World Daily Digest</div>
+        <h1 class="page-title">Daily Current Affairs</h1>
+        <p class="page-subtitle">Exam-focused news pulled live from PIB India, DD News, The Hindu (National, International, Economy, Science) &amp; BBC World.</p>
+      </div>
+      <button class="btn-primary" data-action="sync-ca">${icon('refresh')} Refresh News</button>
+    </div>
+
+    <div class="ca-hero-bar">
+      <div>
+        <strong>${formatNumber(data.total)} curated headlines</strong> &bull; Estimated reading time: <strong>~${data.reading_minutes || 15} min</strong>
+        ${f.exam !== 'all' ? ` &bull; Focused for <strong>${escapeHtml(f.exam)}</strong>` : ''}
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="briefing-sync-btn" data-ca-scope="all" style="${f.scope === 'all' ? 'border-color:#e5b94c;color:#e5b94c;' : ''}">All</button>
+        <button class="briefing-sync-btn" data-ca-scope="India" style="${f.scope === 'India' ? 'border-color:#e5b94c;color:#e5b94c;' : ''}">India</button>
+        <button class="briefing-sync-btn" data-ca-scope="World" style="${f.scope === 'World' ? 'border-color:#e5b94c;color:#e5b94c;' : ''}">World</button>
+      </div>
+    </div>
+
+    <div class="pill-tabs">
+      ${examTabs.map(([id, label]) => `
+        <button class="filter-chip ${f.exam === id ? 'active' : ''}" data-ca-exam="${escapeHtml(id)}">
+          ${escapeHtml(label)} ${id !== 'all' && data.exam_counts?.[id] ? `<span class="mono" style="opacity:.75;">${data.exam_counts[id]}</span>` : ''}
+        </button>
+      `).join('')}
+    </div>
+
+    <div class="filter-panel" style="padding:14px 16px;">
+      <div class="filter-grid">
+        <label class="field">
+          <span>Topic</span>
+          <select data-ca-filter="topic">
+            ${topics.map((t) => `<option value="${escapeHtml(t)}" ${f.topic === t ? 'selected' : ''}>${t === 'all' ? 'All Topics' : escapeHtml(t)}</option>`).join('')}
+          </select>
+        </label>
+        <label class="field">
+          <span>Time Window</span>
+          <select data-ca-filter="days">
+            <option value="1" ${String(f.days) === '1' ? 'selected' : ''}>Today Only</option>
+            <option value="2" ${String(f.days) === '2' ? 'selected' : ''}>Today &amp; Yesterday</option>
+            <option value="7" ${String(f.days) === '7' ? 'selected' : ''}>Last 7 Days</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Search Headlines</span>
+          <input type="search" id="ca-search-input" value="${escapeHtml(f.q || '')}" placeholder="e.g. RBI, ISRO, Summit, Budget…">
+        </label>
+      </div>
+    </div>
+
+    ${items.length
+      ? `<div class="ca-grid">
+          ${items.map((a) => {
+            const isSaved = savedCa.has(a.id);
+            return `
+              <article class="ca-card">
+                <div class="card-eyebrow">
+                  <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+                    <span class="pill ${a.scope === 'World' ? 'pill-gold' : 'pill-open'}">${escapeHtml(a.scope)}</span>
+                    <span class="pill pill-muted">${escapeHtml(a.topic)}</span>
+                  </div>
+                  <button class="bookmark-btn ${isSaved ? 'saved' : ''}" data-action="bookmark-ca" data-id="${escapeHtml(a.id)}" title="Save for revision">${isSaved ? icon('bookmarkFilled') : icon('bookmark')}</button>
+                </div>
+                <h3 class="ca-title">${escapeHtml(a.title)}</h3>
+                <p class="ca-summary">${escapeHtml(a.summary)}</p>
+                ${a.exam_tip ? `<div class="ca-tip">${escapeHtml(a.exam_tip)}</div>` : ''}
+                <div class="ca-footer">
+                  <div style="display:flex; flex-wrap:wrap; gap:5px; align-items:center;">
+                    <span class="muted" style="font-size:11.5px;">${escapeHtml(a.source_name)} &bull; <span class="mono">${escapeHtml(formatDateShort(a.published_date))}</span></span>
+                  </div>
+                  <a class="btn-card-details" href="${escapeHtml(safeUrl(a.article_url))}" target="_blank" rel="noopener noreferrer">Read Source ${icon('external')}</a>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>`
+      : `<div class="surface-panel empty-state"><p>No current affairs fetched for this filter yet. Click <strong>Refresh News</strong> above to pull the latest official India &amp; World headlines.</p><button class="btn-primary" data-action="sync-ca">Refresh News Now</button></div>`
+    }
   `;
 }
 
