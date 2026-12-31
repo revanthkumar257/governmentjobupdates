@@ -5,6 +5,7 @@ const { config, getTodayIST, diffDays } = require('./config');
 const { getDb, insertJob, getSources } = require('./db');
 const { makeHash } = require('./seed');
 const { syncCurrentAffairs } = require('./currentAffairs');
+const { fetchPdfText } = require('./pdfText');
 
 const ACTIVE_VACANCY_KEYWORDS = /\b(recruitment|vacanc(?:y|ies)|advt|advertisement|walk[-\s]?in|apprentice(?:ship)?|applications?\s+(?:are\s+)?invited|apply\s+online|engagement\s+of|post(?:s)?\s+of|hiring|job\s+opening|executive\s+trainee|management\s+trainee|graduate\s+trainee|project\s+(?:scientist|associate|fellow|engineer)|young\s+professional|junior\s+research\s+fellow|jrf|medical\s+officer|nursing\s+officer|assistant\s+engineer|junior\s+engineer|constable|sub[-\s]?inspector|probationary\s+officer|clerk|stenographer|specialist\s+officer|consultant(?:s)?\s+for)\b/i;
 
@@ -106,13 +107,21 @@ function toValidIsoDate(y, m, d) {
 
 function extractDatesFromText(text) {
   const found = [];
-  const numericRegex = /\b(\d{1,2})[./-](\d{1,2})[./-](20\d{2})\b/g;
   let m;
+  // ISO YYYY-MM-DD
+  const isoRegex = /\b(20\d{2})-(\d{2})-(\d{2})\b/g;
+  while ((m = isoRegex.exec(text)) !== null) {
+    const iso = toValidIsoDate(m[1], m[2], m[3]);
+    if (iso) found.push({ iso, index: m.index, raw: m[0] });
+  }
+  // DD.MM.YYYY or DD/MM/YYYY or DD-MM-YYYY
+  const numericRegex = /\b(\d{1,2})[./-](\d{1,2})[./-](20\d{2})\b/g;
   while ((m = numericRegex.exec(text)) !== null) {
     const iso = toValidIsoDate(m[3], m[2], m[1]);
     if (iso) found.push({ iso, index: m.index, raw: m[0] });
   }
-  const namedRegex = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)[,\s]+(20\d{2})\b/gi;
+  // 15 Dec 2026 | 15-Jan-2027 | 15th December, 2026
+  const namedRegex = /\b(\d{1,2})(?:st|nd|rd|th)?[\s\-/]+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)[,\s\-/]+(20\d{2})\b/gi;
   while ((m = namedRegex.exec(text)) !== null) {
     const iso = toValidIsoDate(m[3], MONTH_MAP[m[2].toLowerCase()], m[1]);
     if (iso) found.push({ iso, index: m.index, raw: m[0] });
@@ -120,12 +129,21 @@ function extractDatesFromText(text) {
   return found.sort((a, b) => a.index - b.index);
 }
 
-function parseRealDeadline(text) {
-  const cueRegex = /(?:last\s+date(?:\s+(?:to|for|of)\s+[a-z\s]{0,25})?|closing\s+date|closes?\s+on|end\s+date|extended\s+(?:till|up\s*to|until)|apply\s+(?:by|before|till|until)|due\s+date|deadline|valid\s+(?:till|up\s*to)|walk[-\s]?in\s+(?:date|on))[^\n;]{0,65}/gi;
+function parseRealDeadline(text, today = getTodayIST()) {
+  const cueRegex = /(?:last\s+date(?:\s+(?:to|for|of)\s+[a-z\s]{0,30})?|closing\s+(?:date|on)|closes?\s+on|end\s+date|extended\s+(?:till|up\s*to|until)|apply\s+(?:by|before|till|until|up\s*to)|receipt\s+of\s+applications?(?:\s+is|\s+up\s*to)?|submission\s+(?:up\s*to|till|before|last\s+date)|due\s+date|deadline|valid\s+(?:till|up\s*to|until)|walk[-\s]?in\s+(?:date|interview\s+on|on))[^\n;]{0,75}/gi;
   let match;
   while ((match = cueRegex.exec(text)) !== null) {
     const dates = extractDatesFromText(match[0]);
     if (dates.length > 0) return dates[dates.length - 1].iso;
+  }
+  // Smart 2-date range fallback (e.g. "05.12.2026 to 15.01.2027")
+  const rangeRegex = /(20\d{2}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]20\d{2}|\d{1,2}[\s\-](?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s\-]20\d{2})\s*(?:to|till|until|[-–])\s*(20\d{2}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]20\d{2}|\d{1,2}[\s\-](?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s\-]20\d{2})/gi;
+  while ((match = rangeRegex.exec(text)) !== null) {
+    const endDates = extractDatesFromText(match[2]);
+    if (endDates.length > 0) {
+      const diff = diffDays(today, endDates[0].iso);
+      if (diff >= -90 && diff <= 240) return endDates[0].iso;
+    }
   }
   return null;
 }
@@ -140,13 +158,26 @@ function parseStartDate(text) {
   return null;
 }
 
-function parseRealReleaseDate(text, fallbackDate = null) {
-  const datedCue = /(?:dated?|released?\s+on|published\s+on)\s*[:.]?\s*([^\n;]{0,30})/i.exec(text);
+function parseRealReleaseDate(text, fallbackDate = null, today = getTodayIST()) {
+  const datedCue = /(?:dated?|released?\s+on|published\s+on|posted\s+on|notification\s+date|advt\.?\s+date)\s*[:.]?\s*([^\n;]{0,36})/i.exec(text);
   if (datedCue) {
     const dates = extractDatesFromText(datedCue[1]);
     if (dates.length > 0) return dates[0].iso;
   }
+  // If row has a recent date <= today (within last 120 days), treat it as real published date
+  const all = extractDatesFromText(text).filter((d) => {
+    const age = diffDays(d.iso, today);
+    return age >= 0 && age <= 120;
+  });
+  if (all.length > 0) return all[0].iso;
   return fallbackDate;
+}
+
+function parseHttpLastModified(headerVal) {
+  if (!headerVal) return null;
+  const dt = new Date(headerVal);
+  if (Number.isNaN(dt.getTime())) return null;
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(dt);
 }
 
 function parseAgeLimit(text) {
@@ -211,14 +242,14 @@ function inferQualifications(text) {
   const found = [];
   if (/\b(10th|matric|sslc|class\s*x)\b/i.test(text)) found.push('10th Pass');
   if (/\b(12th|10\+2|hsc|higher secondary|intermediate)\b/i.test(text)) found.push('12th Pass');
-  if (/\b(iti|diploma|polytechnic)\b/i.test(text)) found.push('ITI / Diploma');
-  if (/\b(b\.?tech|b\.?e\.?|engineering)\b/i.test(text)) found.push('B.Tech / B.E.');
-  if (/\b(mbbs|nursing|b\.?sc\s*nursing|gnm|medical|doctor|pharmac)\b/i.test(text)) found.push('Medical / Nursing');
+  if (/\b(iti|diploma|polytechnic|technician)\b/i.test(text)) found.push('ITI / Diploma');
+  if (/\b(b\.?tech|b\.?e\.?|engineering|engineer|scientist|consultant.*(?:well|drill|tech|eng)|project\s+associate)\b/i.test(text)) found.push('B.Tech / B.E.');
+  if (/\b(mbbs|nursing|b\.?sc\s*nursing|gnm|medical|doctor|pharmac|hospital)\b/i.test(text)) found.push('Medical / Nursing');
   if (/\b(llb|law|advocate|legal)\b/i.test(text)) found.push('Law (LLB)');
-  if (/\b(m\.?sc|m\.?com|m\.?a\.?|mba|mca|post graduate|master)\b/i.test(text)) found.push('Post Graduate');
-  if (/\b(b\.?sc|science)\b/i.test(text)) found.push('Science Graduate');
-  if (/\b(commerce|b\.?com|ca|cfa|finance|account)\b/i.test(text)) found.push('Commerce / Finance');
-  if (/\b(graduate|degree|bachelor)\b/i.test(text)) found.push('Any Graduate');
+  if (/\b(m\.?sc|m\.?com|m\.?a\.?|mba|mca|post graduate|master|ph\.?d|jrf|research\s+fellow)\b/i.test(text)) found.push('Post Graduate');
+  if (/\b(b\.?sc|science|chemist|geolog|physic)\b/i.test(text)) found.push('Science Graduate');
+  if (/\b(commerce|b\.?com|ca\b|cfa\b|icwa|cma\b|finance|account)\b/i.test(text)) found.push('Commerce / Finance');
+  if (/\b(graduate|degree|bachelor|probationary\s+officer|clerk|assistant|teacher|constable|sub[-\s]?inspector|young\s+professional)\b/i.test(text)) found.push('Any Graduate');
   return Array.from(new Set(found));
 }
 
@@ -314,22 +345,36 @@ function parseHtmlNotices(html, source, today = getTodayIST()) {
       url: fullUrl,
       context: rowContext,
       description: rowContext.length > check.clean.length + 12 ? rowContext : `Official notice published by ${source.name} (${source.short_name}).`,
-      notification_date: check.releaseDate || parseRealReleaseDate(rowContext, today),
+      // NEVER falsely stamp today's crawl date as the published date when not listed!
+      notification_date: check.releaseDate || parseRealReleaseDate(rowContext, null, today) || null,
       application_start_date: parseStartDate(rowContext),
-      application_end_date: check.deadline || parseRealDeadline(rowContext) || null,
+      application_end_date: check.deadline || parseRealDeadline(rowContext, today) || null,
     });
     if (items.length >= 10) break;
   }
   return items;
 }
 
-// Polite detail-page enrichment for HTML notice pages (never tries to parse binary PDFs)
+// Polite detail-page + PDF text enrichment for real vacancies, dates, fees, age & qualifications
 async function enrichItemFromDetailPage(item, source) {
-  if (!item.url || /\.pdf(\?|$)/i.test(item.url) || item.url === source.feed_url || item.url === source.portal_url) {
-    return item;
-  }
-  if (item.application_end_date && parseVacancyCount(item.context || '') && inferQualifications(item.context || '').length) {
-    return item; // Already have key facts from listing row!
+  const today = getTodayIST();
+  if (!item.url || item.url === source.feed_url || item.url === source.portal_url) return item;
+
+  // Direct PDF link — extract real text using zero-dependency pdfText!
+  if (/\.pdf(\?|$)/i.test(item.url)) {
+    const { text, lastModified } = await fetchPdfText(item.url, config.FETCH_USER_AGENT);
+    const enrichedEnd = item.application_end_date || (text ? parseRealDeadline(text, today) : null);
+    const enrichedStart = item.application_start_date || (text ? parseStartDate(text) : null);
+    const enrichedPub = item.notification_date || (text ? parseRealReleaseDate(text, null, today) : null) || parseHttpLastModified(lastModified);
+    return {
+      ...item,
+      pdf_url: item.url,
+      context: `${item.context || ''} ${text.slice(0, 6000)}`,
+      notification_date: enrichedPub || null,
+      application_start_date: enrichedStart || null,
+      application_end_date: enrichedEnd || null,
+      description: text ? text.slice(0, 500) : item.description,
+    };
   }
 
   const controller = new AbortController();
@@ -341,23 +386,54 @@ async function enrichItemFromDetailPage(item, source) {
     });
     if (!res.ok) return item;
     const ctype = (res.headers.get('content-type') || '').toLowerCase();
+    const lastMod = parseHttpLastModified(res.headers.get('last-modified'));
+
+    if (ctype.includes('application/pdf')) {
+      const arr = await res.arrayBuffer();
+      const { extractTextFromPdfBuffer } = require('./pdfText');
+      const text = arr.byteLength <= 1500000 ? extractTextFromPdfBuffer(Buffer.from(arr)) : '';
+      return {
+        ...item,
+        pdf_url: item.url,
+        context: `${item.context || ''} ${text.slice(0, 6000)}`,
+        notification_date: item.notification_date || (text ? parseRealReleaseDate(text, null, today) : null) || lastMod,
+        application_start_date: item.application_start_date || (text ? parseStartDate(text) : null),
+        application_end_date: item.application_end_date || (text ? parseRealDeadline(text, today) : null),
+        description: text ? text.slice(0, 500) : item.description,
+      };
+    }
     if (!ctype.includes('text/html')) return item;
+
     const html = await res.text();
     if (CAPTCHA_SIGNALS.test(html.slice(0, 3000))) return item;
-
     const text = decodeHtmlEntities(html).slice(0, 12000);
     const pdfMatch = html.match(/href\s*=\s*["']([^"']+\.pdf(?:\?[^"']*)?)["']/i);
     const discoveredPdf = pdfMatch ? resolveUrl(pdfMatch[1], item.url) : null;
-    const enrichedEnd = item.application_end_date || parseRealDeadline(text);
-    const enrichedStart = item.application_start_date || parseStartDate(text);
+
+    let combined = `${item.context || ''} ${text.slice(0, 5000)}`;
+    let end = item.application_end_date || parseRealDeadline(text, today);
+    let start = item.application_start_date || parseStartDate(text);
+    let pub = item.notification_date || parseRealReleaseDate(text, null, today) || lastMod;
+
+    // If HTML page still lacks deadline/vacancies AND links to a PDF, peek inside that PDF!
+    if (discoveredPdf && (!end || !parseVacancyCount(combined))) {
+      const { text: pdfText, lastModified: pdfMod } = await fetchPdfText(discoveredPdf, config.FETCH_USER_AGENT);
+      if (pdfText) {
+        combined = `${combined} ${pdfText.slice(0, 5000)}`;
+        end = end || parseRealDeadline(pdfText, today);
+        start = start || parseStartDate(pdfText);
+        pub = pub || parseRealReleaseDate(pdfText, null, today) || parseHttpLastModified(pdfMod);
+      }
+    }
 
     return {
       ...item,
-      context: `${item.context || ''} ${text.slice(0, 4000)}`,
+      context: combined,
       pdf_url: discoveredPdf || item.pdf_url,
-      application_start_date: enrichedStart || null,
-      application_end_date: enrichedEnd || null,
-      description: text.slice(0, 450) || item.description,
+      notification_date: pub || null,
+      application_start_date: start || null,
+      application_end_date: end || null,
+      description: text.slice(0, 480) || item.description,
     };
   } catch {
     return item;
@@ -399,7 +475,7 @@ function buildLiveJobRecord(item, source) {
     age_reference_date: null,
     age_relaxation: { Standard: 'Category age relaxations as per government norms (SC/ST +5 yrs, OBC +3 yrs, PwBD +10 yrs where applicable).' },
     salary_scale: salary || 'As per official pay scale in notice',
-    notification_date: item.notification_date || today,
+    notification_date: item.notification_date || null,
     application_start_date: item.application_start_date || null,
     application_end_date: item.application_end_date || null,
     fee_last_date: null,
