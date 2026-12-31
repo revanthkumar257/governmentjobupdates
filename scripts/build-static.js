@@ -53,6 +53,15 @@ async function main() {
   // Create .nojekyll so GitHub Pages serves everything cleanly
   fs.writeFileSync(path.join(DIST_DIR, '.nojekyll'), '', 'utf8');
 
+  // Update sitemap.xml <lastmod> to today's IST date on every daily rebuild for Google freshness
+  const sitemapPath = path.join(DIST_DIR, 'sitemap.xml');
+  if (fs.existsSync(sitemapPath)) {
+    const todayIso = getTodayIST();
+    let sm = fs.readFileSync(sitemapPath, 'utf8');
+    sm = sm.replace(/<\/loc>/g, `</loc>\n    <lastmod>${todayIso}</lastmod>`);
+    fs.writeFileSync(sitemapPath, sm, 'utf8');
+  }
+
   // Build snapshot JSON powering static GitHub Pages mode
   const dashboard = getDashboardSummary(db);
   const allJobs = queryJobs(db, { sort: 'newest' }).items;
