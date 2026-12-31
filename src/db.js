@@ -60,7 +60,7 @@ function initDb(customDbPath) {
       age_reference_date TEXT,
       age_relaxation_json TEXT,
       salary_scale TEXT,
-      notification_date TEXT NOT NULL,
+      notification_date TEXT,
       application_start_date TEXT,
       application_end_date TEXT,
       fee_last_date TEXT,
@@ -129,8 +129,9 @@ function initDb(customDbPath) {
 function migrateNullableDates(db) {
   const cols = db.prepare('PRAGMA table_info(jobs)').all();
   const endCol = cols.find((c) => c.name === 'application_end_date');
-  if (endCol && endCol.notnull === 1) {
-    db.exec('ALTER TABLE jobs RENAME TO jobs_old_v2;');
+  const pubCol = cols.find((c) => c.name === 'notification_date');
+  if ((endCol && endCol.notnull === 1) || (pubCol && pubCol.notnull === 1)) {
+    db.exec('ALTER TABLE jobs RENAME TO jobs_old_v3;');
     db.exec(`
       CREATE TABLE jobs (
         id TEXT PRIMARY KEY,
@@ -152,7 +153,7 @@ function migrateNullableDates(db) {
         age_reference_date TEXT,
         age_relaxation_json TEXT,
         salary_scale TEXT,
-        notification_date TEXT NOT NULL,
+        notification_date TEXT,
         application_start_date TEXT,
         application_end_date TEXT,
         fee_last_date TEXT,
@@ -170,8 +171,8 @@ function migrateNullableDates(db) {
         updated_at TEXT NOT NULL,
         FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE SET NULL
       );
-      INSERT INTO jobs SELECT * FROM jobs_old_v2;
-      DROP TABLE jobs_old_v2;
+      INSERT INTO jobs SELECT * FROM jobs_old_v3;
+      DROP TABLE jobs_old_v3;
       CREATE INDEX IF NOT EXISTS idx_jobs_notification_date ON jobs(notification_date DESC);
       CREATE INDEX IF NOT EXISTS idx_jobs_end_date ON jobs(application_end_date ASC);
       CREATE INDEX IF NOT EXISTS idx_jobs_category ON jobs(category);
@@ -197,7 +198,7 @@ function hydrateJob(row, today = getTodayIST()) {
   if (!row) return null;
   const hasVerifiedDeadline = Boolean(row.application_end_date);
   const daysToDeadline = hasVerifiedDeadline ? diffDays(today, row.application_end_date) : null;
-  const daysSincePosted = diffDays(row.notification_date, today);
+  const daysSincePosted = row.notification_date ? diffDays(row.notification_date, today) : null;
   const isExpired = hasVerifiedDeadline && daysToDeadline < 0;
 
   return {
@@ -454,12 +455,12 @@ function getDashboardSummary(db) {
   const weekAgo = addDays(today, -6);
   const in7Days = addDays(today, 7);
 
-  // ONLY active / non-expired notices appear on the dashboard!
-  const activeJobs = queryJobs(db, { sort: 'newest' }).items;
+  // Sort verified future-deadline open notices first on Overview so users see real open dates!
+  const activeJobs = queryJobs(db, { sort: 'deadline' }).items;
+  const verifiedOpenJobs = activeJobs.filter((j) => j.is_date_verified && j.is_open);
   const todayJobs = activeJobs.filter((j) => j.notification_date === today);
   const yesterdayJobs = activeJobs.filter((j) => j.notification_date === yesterday);
-  const last7DaysJobs = activeJobs.filter((j) => j.notification_date >= weekAgo && j.notification_date <= today);
-  const verifiedOpenJobs = activeJobs.filter((j) => j.is_date_verified);
+  const last7DaysJobs = activeJobs.filter((j) => j.notification_date && j.notification_date >= weekAgo && j.notification_date <= today);
   const closingSoonJobs = verifiedOpenJobs.filter((j) => j.application_end_date <= in7Days).sort((a, b) => a.application_end_date.localeCompare(b.application_end_date));
 
   const byCategory = {};
@@ -496,9 +497,9 @@ function getDashboardSummary(db) {
       ca_total: caCount,
       ca_today: caTodayCount,
     },
-    today_jobs: todayJobs,
+    today_jobs: verifiedOpenJobs.length >= 3 ? verifiedOpenJobs.slice(0, 12) : activeJobs.slice(0, 12),
     closing_soon_jobs: closingSoonJobs.slice(0, 7),
-    recent_jobs: activeJobs.filter((j) => !j.is_new_today).slice(0, 10),
+    recent_jobs: activeJobs.filter((j) => !j.is_date_verified || j.days_to_deadline > 7).slice(0, 12),
     by_category: byCategory,
     top_states: Array.from(stateCounts.entries()).map(([state, count]) => ({ state, count })).sort((a, b) => b.count - a.count || a.state.localeCompare(b.state)),
     last_sync: lastSync ? { ...lastSync, summary: safeJsonParse(lastSync.summary_json, []) } : null,
@@ -507,11 +508,15 @@ function getDashboardSummary(db) {
 
 function getDateWiseFeed(db, { days = 30, q = '', category = 'all', state = 'all', qualification = 'all' } = {}) {
   const today = getTodayIST();
-  const fromDate = addDays(today, -Math.max(1, Number(days) || 30));
-  const filtered = queryJobs(db, { q, category, state, qualification, dateFrom: fromDate, sort: 'newest' }).items;
+  const filtered = queryJobs(db, { q, category, state, qualification, sort: 'deadline' }).items;
 
   const groupsMap = new Map();
+  const undated = [];
   for (const job of filtered) {
+    if (!job.notification_date) {
+      undated.push(job);
+      continue;
+    }
     if (!groupsMap.has(job.notification_date)) {
       const diff = diffDays(job.notification_date, today);
       const label = diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : job.notification_date;
@@ -522,7 +527,11 @@ function getDateWiseFeed(db, { days = 30, q = '', category = 'all', state = 'all
     g.vacancies += job.vacancies || 0;
     g.jobs.push(job);
   }
-  return { today, total_jobs: filtered.length, groups: Array.from(groupsMap.values()).sort((a, b) => b.date.localeCompare(a.date)) };
+  const groups = Array.from(groupsMap.values()).sort((a, b) => b.date.localeCompare(a.date));
+  if (undated.length) {
+    groups.push({ date: 'undated', label: 'Active Notices (Date Not Listed on Page)', count: undated.length, vacancies: undated.reduce((a, j) => a + (j.vacancies || 0), 0), jobs: undated });
+  }
+  return { today, total_jobs: filtered.length, groups };
 }
 
 function insertCurrentAffair(db, item) {
