@@ -9,11 +9,13 @@ import {
   renderDeadlines,
   renderSaved,
   renderSources,
+  renderCurrentAffairs,
   renderDetailDrawer,
   renderAiMessage,
 } from './renderers.js';
 
 const STORAGE_SAVED = 'gju_saved_ids';
+const STORAGE_SAVED_CA = 'gju_saved_ca_ids';
 const STORAGE_PROFILE = 'gju_profile';
 const STORAGE_THEME = 'gju_theme';
 
@@ -28,6 +30,7 @@ const ALL_STATES = [
 const state = {
   route: 'dashboard',
   savedIds: new Set(loadJson(STORAGE_SAVED, [])),
+  savedCaIds: new Set(loadJson(STORAGE_SAVED_CA, [])),
   profile: loadJson(STORAGE_PROFILE, { qualification: '', age: '', category: 'General', state: 'all', pwbd: false }),
   facets: null,
   dashboard: null,
@@ -36,9 +39,10 @@ const state = {
   jobsViewMode: 'cards',
   jobsPageLimit: 18,
   dateGroupLimits: {},
+  caFilters: { exam: 'all', topic: 'all', scope: 'all', days: '7', q: '' },
   filters: {
     q: '', qualification: 'all', category: 'all', department: 'all',
-    state: 'all', organization: 'all', deadline: 'all', origin: 'all', sort: 'newest',
+    state: 'all', organization: 'all', deadline: 'all', origin: 'all', dateStatus: 'all', sort: 'newest',
   },
   aiMessages: [{
     role: 'bot',
@@ -104,13 +108,22 @@ async function renderCurrentRoute() {
       updateBadges();
       root.innerHTML = renderDashboard(state.dashboard, state);
     } else if (state.route === 'by-date') {
-      const data = await api.getJobsByDate({
-        days: 30, q: state.filters.q, category: state.filters.category,
-        state: state.filters.state, qualification: state.filters.qualification,
-      });
+      // Independent Daily Feed — does NOT inherit All Jobs filters!
+      const data = await api.getJobsByDate({ days: 30 });
       root.innerHTML = renderDateWise(data, state);
       const jump = document.getElementById('date-jump-input');
       if (jump) jump.addEventListener('change', (e) => { state.selectedDate = e.target.value || 'all'; renderCurrentRoute(); });
+    } else if (state.route === 'current-affairs') {
+      const data = await api.getCurrentAffairs(state.caFilters);
+      root.innerHTML = renderCurrentAffairs(data, state);
+      let caTimer;
+      const caInput = document.getElementById('ca-search-input');
+      if (caInput) {
+        caInput.addEventListener('input', (e) => {
+          clearTimeout(caTimer);
+          caTimer = setTimeout(() => { state.caFilters.q = e.target.value.trim(); renderCurrentRoute(); }, 250);
+        });
+      }
     } else if (state.route === 'jobs') {
       const [facets, result] = await Promise.all([ensureFacets(), api.getJobs(state.filters)]);
       root.innerHTML = renderJobsDirectory(result, facets, state);
@@ -493,10 +506,33 @@ function wireEvents() {
     const viewBtn = e.target.closest('[data-set-view]');
     if (viewBtn) { state.jobsViewMode = viewBtn.dataset.setView; renderCurrentRoute(); return; }
 
+    const caExam = e.target.closest('[data-ca-exam]');
+    if (caExam) { state.caFilters.exam = caExam.dataset.caExam; renderCurrentRoute(); return; }
+
+    const caScope = e.target.closest('[data-ca-scope]');
+    if (caScope) { state.caFilters.scope = caScope.dataset.caScope; renderCurrentRoute(); return; }
+
     const actionEl = e.target.closest('[data-action]');
     if (!actionEl) return;
     const action = actionEl.dataset.action;
 
+    if (action === 'sync-ca') {
+      showToast('Refreshing India & World Current Affairs feeds…');
+      try {
+        const res = await api.syncCurrentAffairs();
+        showToast(`News updated: ${res.feeds_live}/${res.feeds_checked} feeds live, +${res.added} new article(s).`);
+        renderCurrentRoute();
+      } catch (err) { showToast(err.message); }
+      return;
+    }
+    if (action === 'bookmark-ca') {
+      const id = actionEl.dataset.id;
+      if (state.savedCaIds.has(id)) { state.savedCaIds.delete(id); showToast('Removed from revision bookmarks.'); }
+      else { state.savedCaIds.add(id); showToast('Saved for exam revision.'); }
+      saveJson(STORAGE_SAVED_CA, Array.from(state.savedCaIds));
+      renderCurrentRoute();
+      return;
+    }
     if (action === 'open-detail') openDetailDrawer(actionEl.dataset.id);
     else if (action === 'close-detail') closeDetailDrawer();
     else if (action === 'bookmark') toggleBookmark(actionEl.dataset.id);
@@ -512,7 +548,7 @@ function wireEvents() {
     else if (action === 'run-sync') handleRunSync();
     else if (action === 'load-more-jobs') { state.jobsPageLimit = (state.jobsPageLimit || 18) + 24; renderCurrentRoute(); }
     else if (action === 'reset-filters') {
-      state.filters = { q: '', qualification: 'all', category: 'all', department: 'all', state: 'all', organization: 'all', deadline: 'all', origin: 'all', sort: 'newest' };
+      state.filters = { q: '', qualification: 'all', category: 'all', department: 'all', state: 'all', organization: 'all', deadline: 'all', origin: 'all', dateStatus: 'all', sort: 'newest' };
       state.jobsPageLimit = 18;
       searchInput.value = '';
       syncSearchClearBtn();
@@ -527,6 +563,9 @@ function wireEvents() {
   });
 
   document.body.addEventListener('change', async (e) => {
+    const caFilter = e.target.closest('[data-ca-filter]');
+    if (caFilter) { state.caFilters[caFilter.dataset.caFilter] = caFilter.value; renderCurrentRoute(); return; }
+
     const filterEl = e.target.closest('[data-filter]');
     if (filterEl) { state.filters[filterEl.dataset.filter] = filterEl.value; renderCurrentRoute(); return; }
 
@@ -539,7 +578,7 @@ function wireEvents() {
 
   window.addEventListener('hashchange', () => {
     const route = window.location.hash.replace(/^#\/?/, '') || 'dashboard';
-    if (['dashboard', 'by-date', 'jobs', 'states', 'deadlines', 'saved', 'sources'].includes(route) && route !== state.route) {
+    if (['dashboard', 'by-date', 'jobs', 'current-affairs', 'states', 'deadlines', 'saved', 'sources'].includes(route) && route !== state.route) {
       state.route = route;
       renderCurrentRoute();
     }
@@ -550,7 +589,7 @@ function init() {
   applyTheme(loadJson(STORAGE_THEME, 'light'));
   wireEvents();
   const initialHash = window.location.hash.replace(/^#\/?/, '');
-  if (['dashboard', 'by-date', 'jobs', 'states', 'deadlines', 'saved', 'sources'].includes(initialHash)) state.route = initialHash;
+  if (['dashboard', 'by-date', 'jobs', 'current-affairs', 'states', 'deadlines', 'saved', 'sources'].includes(initialHash)) state.route = initialHash;
   renderCurrentRoute();
 }
 
