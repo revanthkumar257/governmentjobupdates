@@ -83,6 +83,17 @@ function setActiveNav(route) {
   document.querySelectorAll('.nav-tab').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.route === route);
   });
+  const titles = {
+    dashboard: 'governmentjobupdates — Daily Indian Central, State, PSU Jobs & Current Affairs',
+    'by-date': 'Daily Notification Feed — governmentjobupdates',
+    jobs: 'All Open Government Vacancies — governmentjobupdates',
+    'current-affairs': 'Daily Current Affairs (India & World) — governmentjobupdates',
+    states: 'All 28 States & Central Boards — governmentjobupdates',
+    deadlines: 'Upcoming Application Deadlines — governmentjobupdates',
+    saved: 'Saved Vacancies — governmentjobupdates',
+    sources: 'Official Recruitment Sources (124 Portals) — governmentjobupdates',
+  };
+  document.title = titles[route] || titles.dashboard;
 }
 
 async function ensureFacets() {
