@@ -1,0 +1,22 @@
+name: Daily Vercel Auto-Refresh (6 AM IST)
+
+on:
+  schedule:
+    # 00:30 UTC = 06:00 AM IST daily
+    - cron: "30 0 * * *"
+  workflow_dispatch:
+
+jobs:
+  trigger-vercel-rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Vercel Deploy Hook
+        env:
+          HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK_URL" ]; then
+            echo "VERCEL_DEPLOY_HOOK_URL secret is not configured yet."
+            exit 1
+          fi
+          curl -fsS -X POST "$HOOK_URL" > /dev/null
+          echo "Triggered daily Vercel rebuild successfully!"
