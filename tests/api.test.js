@@ -27,7 +27,7 @@ describe('No Fake Demo Jobs & All-States Source Registry', () => {
   test('seeds zero fake demo jobs by default while monitoring all 67 official boards', () => {
     const summary = getDashboardSummary(db);
     assert.equal(summary.metrics.curated_count, 0, 'fake future-dated demo jobs must NOT be seeded by default');
-    assert.ok(summary.metrics.sources_total >= 67, `expected >= 67 sources, got ${summary.metrics.sources_total}`);
+    assert.ok(summary.metrics.sources_total >= 115, `expected >= 115 multi-department sources, got ${summary.metrics.sources_total}`);
     assert.ok(summary.metrics.states_covered >= 30, 'expected all 28 states + Delhi + J&K');
     assert.ok(getStatesDirectory(db).length >= 31);
   });
@@ -51,6 +51,8 @@ describe('Strict Real-Time Active Vacancy Filter', () => {
       'Advt No. ISRO:ICRB:02:2026 - Results of the interviews for CEPO posts',
       'Advt No. ISRO:ICRB:03:2026: Final/Revised Response Sheets for CBT',
       'Advt No. URSC:04:2026: The last date for receipt of application is extended till 20.11.2026',
+      '(Law) ">Notice 6_ Provisionally selected for the post of OT (Law)',
+      '(Law) ">Notice 7_ Closure notice for the post of OT (Law)',
     ];
     for (const title of bad) {
       const res = isValidActiveNotice(title, '', today);
