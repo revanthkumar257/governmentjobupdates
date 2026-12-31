@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 
-Sitemap: https://governmentjobupdates.onrender.com/sitemap.xml
+Sitemap: https://governmentjobupdates.vercel.app/sitemap.xml
