@@ -168,6 +168,24 @@ export const api = {
   getDashboard: async () => (await detectMode()) === 'live_api' ? request('/api/dashboard') : (await getSnapshot()).dashboard,
   getStates: async () => (await detectMode()) === 'live_api' ? request('/api/states') : { states: (await getSnapshot()).states },
   getFacets: async () => (await detectMode()) === 'live_api' ? request('/api/jobs/facets') : (await getSnapshot()).facets,
+  getCurrentAffairs: async (params = {}) => {
+    if ((await detectMode()) === 'live_api') return request(`/api/current-affairs${toQuery(params)}`);
+    const snap = await getSnapshot();
+    const ca = snap.current_affairs || { items: [], topic_counts: {}, exam_counts: {}, reading_minutes: 0, total: 0, today: snap.today_ist };
+    let items = (ca.items || []).slice();
+    if (params.exam && params.exam !== 'all') items = items.filter((a) => (a.exam_tags || []).includes(params.exam));
+    if (params.topic && params.topic !== 'all') items = items.filter((a) => a.topic === params.topic);
+    if (params.scope && params.scope !== 'all') items = items.filter((a) => a.scope === params.scope);
+    if (params.q) {
+      const q = params.q.toLowerCase();
+      items = items.filter((a) => `${a.title} ${a.summary} ${a.topic} ${a.source_name}`.toLowerCase().includes(q));
+    }
+    return { ...ca, total: items.length, items };
+  },
+  syncCurrentAffairs: async () => {
+    if ((await detectMode()) === 'live_api') return request('/api/current-affairs/sync', { method: 'POST' });
+    throw new Error('Live news refresh requires the Node.js backend.');
+  },
   getJobs: async (params = {}) => {
     if ((await detectMode()) === 'live_api') return request(`/api/jobs${toQuery(params)}`);
     const snap = await getSnapshot();
