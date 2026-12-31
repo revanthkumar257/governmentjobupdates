@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://governmentjobupdates.onrender.com/sitemap.xml
