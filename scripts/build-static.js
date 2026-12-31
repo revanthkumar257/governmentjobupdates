@@ -9,6 +9,7 @@ const {
   getFilterFacets,
   getStatesDirectory,
   getDashboardSummary,
+  queryCurrentAffairs,
   getSources,
   getSyncRuns,
 } = require('../src/db');
@@ -67,6 +68,7 @@ async function main() {
     },
     states: getStatesDirectory(db),
     facets: getFilterFacets(db),
+    current_affairs: queryCurrentAffairs(db, { days: 7 }),
     jobs: allJobs,
     sources: getSources(db),
     runs: getSyncRuns(db, 15),
