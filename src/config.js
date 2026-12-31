@@ -64,13 +64,15 @@ const config = {
   PORT: Number(process.env.PORT || 3000),
   HOST: process.env.HOST || (isCloud ? '0.0.0.0' : '127.0.0.1'),
   DB_PATH: path.resolve(ROOT_DIR, process.env.DB_PATH || './data/governmentjobupdates.db'),
+  // Strictly disabled by default so fake future-dated demo jobs are NEVER shown publicly!
+  SEED_DEMO_DATA: (process.env.SEED_DEMO_DATA || 'false').toLowerCase() === 'true',
   AUTO_SYNC_ENABLED: (process.env.AUTO_SYNC_ENABLED || 'true').toLowerCase() === 'true',
-  AUTO_SYNC_INTERVAL_HOURS: Math.max(1, Number(process.env.AUTO_SYNC_INTERVAL_HOURS || 6)),
+  AUTO_SYNC_INTERVAL_HOURS: Math.max(1, Number(process.env.AUTO_SYNC_INTERVAL_HOURS || 4)),
   AUTO_SYNC_ON_START: (process.env.AUTO_SYNC_ON_START || 'false').toLowerCase() === 'true',
   SYNC_TIMEOUT_MS: Math.max(3000, Number(process.env.SYNC_TIMEOUT_MS || 12000)),
   GEMINI_API_KEY: (process.env.GEMINI_API_KEY || '').trim(),
   GEMINI_MODEL: (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim(),
-  FETCH_USER_AGENT: process.env.FETCH_USER_AGENT || 'governmentjobupdates/2.0 (+https://github.com; public government recruitment tracker)',
+  FETCH_USER_AGENT: process.env.FETCH_USER_AGENT || 'Mozilla/5.0 (compatible; governmentjobupdates/3.0; +https://governmentjobupdates.onrender.com)',
 };
 
 module.exports = {
