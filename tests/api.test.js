@@ -2,8 +2,10 @@
 
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { initDb, setDb, queryJobs, getDashboardSummary, getStatesDirectory, insertCurrentAffair, queryCurrentAffairs } = require('../src/db');
+const zlib = require('node:zlib');
+const { initDb, setDb, queryJobs, getDashboardSummary, getStatesDirectory, insertCurrentAffair, getDateWiseFeed, insertJob } = require('../src/db');
 const { isValidActiveNotice, parseRealDeadline, parseHtmlNotices, parseRssItems } = require('../src/collector');
+const { extractTextFromPdfBuffer } = require('../src/pdfText');
 const { parseNewsRss, classifyTopic, tagExams } = require('../src/currentAffairs');
 const { createServer } = require('../server');
 
@@ -83,6 +85,43 @@ describe('Strict Real-Time Active Vacancy Filter', () => {
     const parsedRss = parseRssItems(rss, { portal_url: 'https://example.gov.in' }, today);
     assert.equal(parsedRss.length, 1);
     assert.equal(parsedRss[0].application_end_date, null);
+  });
+
+  test('extracts real dates from FlateDecode PDF streams, dd-MMM-yyyy, ISO, and 2-date ranges', () => {
+    const content = 'BT /F1 12 Tf (Recruitment for 45 Engineers. Last Date: 13-Mar-2027. Age Limit: 21 to 32 years.) Tj ET';
+    const deflated = zlib.deflateSync(Buffer.from(content, 'latin1'));
+    const pdfBuf = Buffer.concat([
+      Buffer.from('%PDF-1.4\n1 0 obj\n<< /Length ' + deflated.length + ' /Filter /FlateDecode >>\nstream\n', 'latin1'),
+      deflated,
+      Buffer.from('\nendstream\nendobj\n%%EOF', 'latin1'),
+    ]);
+    const extracted = extractTextFromPdfBuffer(pdfBuf);
+    assert.match(extracted, /45 Engineers/);
+    assert.equal(parseRealDeadline(extracted, today), '2027-03-13');
+    assert.equal(parseRealDeadline('Window: 05.12.2026 to 18.01.2027', today), '2027-01-18');
+    assert.equal(parseRealDeadline('Closing date: 2027-02-20', today), '2027-02-20');
+
+    // Missing published date MUST stay null (never falsely stamped today!)
+    const undatedHtml = '<a href="/n.pdf">Recruitment Notification for Project Associate Positions</a>';
+    const parsedUndated = parseHtmlNotices(undatedHtml, { portal_url: 'https://example.gov.in', feed_url: 'https://example.gov.in' }, today);
+    assert.equal(parsedUndated.length, 1);
+    assert.equal(parsedUndated[0].notification_date, null);
+
+    // Date-wise feed groups null notification_date separately from Today
+    insertJob(db, {
+      id: 'test-undated-1', dedup_hash: 'h-undated-1', advt_no: 'T-01', title: 'Project Associate',
+      organization: 'Test Org', org_short: 'TEST', department: 'R&D', category: 'PSUs & Engineering',
+      state: 'All India', vacancies: 12, vacancy_breakdown: {}, qualification_levels: ['B.Tech / B.E.'],
+      qualification_summary: 'B.Tech', eligibility_details: 'Test', min_age: 21, max_age: 35,
+      age_reference_date: null, age_relaxation: {}, salary_scale: null, notification_date: null,
+      application_start_date: null, application_end_date: '2027-03-13', fee_last_date: null,
+      exam_date: null, fees: {}, selection_process: [], exam_details: 'Test',
+      notification_pdf_url: 'https://example.gov.in', apply_url: 'https://example.gov.in',
+      official_website: 'https://example.gov.in', source_id: 'isro', data_origin: 'live_official', tags: [],
+    });
+    const feed = getDateWiseFeed(db, {});
+    assert.ok(feed.groups.some((g) => g.date === 'undated'));
+    db.prepare('DELETE FROM jobs WHERE id = ?').run('test-undated-1');
   });
 });
 
