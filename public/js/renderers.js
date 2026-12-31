@@ -17,20 +17,20 @@ export function renderJobCard(job, { savedIds, profile }) {
   const catCls = categoryColorClass(job.category);
 
   let statusPill = '';
-  if (!job.is_date_verified) statusPill = `<span class="pill pill-gold">Verify Date in PDF</span>`;
+  if (!job.is_date_verified) statusPill = `<span class="pill pill-live" title="Official live notice — open notice to confirm closing date">Live Notice</span>`;
   else if (!job.is_open) statusPill = `<span class="pill pill-muted">Closed</span>`;
   else if (job.days_to_deadline === 0) statusPill = `<span class="pill pill-urgent">Closes Today</span>`;
   else if (job.days_to_deadline <= 5) statusPill = `<span class="pill pill-urgent">${job.days_to_deadline}d left</span>`;
-  else if (job.is_new_today) statusPill = `<span class="pill pill-open">Verified Open</span>`;
-  else statusPill = `<span class="pill pill-open">Open</span>`;
+  else statusPill = `<span class="pill pill-open">Verified Open</span>`;
 
   let eligPill = '';
   if (elig.status === 'eligible') eligPill = `<span class="pill pill-open">✓ Eligible</span>`;
   else if (elig.status === 'check') eligPill = `<span class="pill pill-gold">Check Notes</span>`;
   else if (elig.status === 'ineligible') eligPill = `<span class="pill pill-muted">Outside Criteria</span>`;
 
-  const qualShort = (job.qualification_levels || [])[0] || 'See PDF';
-  const lastDateLabel = job.is_date_verified ? formatDateShort(job.application_end_date) : 'Check PDF';
+  const vacLabel = job.vacancies ? formatNumber(job.vacancies) : 'Per Notice';
+  const qualShort = (job.qualification_levels || [])[0] || 'In Notice';
+  const lastDateLabel = job.is_date_verified ? formatDateShort(job.application_end_date) : 'Open Notice';
 
   return `
     <article class="job-card" data-job-id="${escapeHtml(job.id)}">
@@ -53,13 +53,12 @@ export function renderJobCard(job, { savedIds, profile }) {
         ${statusPill}
         <span class="pill pill-muted">${escapeHtml(job.category)}</span>
         ${eligPill}
-        ${job.data_origin === 'live_official' ? `<span class="pill pill-live">Live Official</span>` : ''}
       </div>
 
       <div class="card-stats">
         <div>
           <div class="cs-label">Vacancies</div>
-          <div class="cs-val mono">${escapeHtml(formatNumber(job.vacancies))}</div>
+          <div class="cs-val mono">${escapeHtml(vacLabel)}</div>
         </div>
         <div>
           <div class="cs-label">Qualification</div>
@@ -67,7 +66,7 @@ export function renderJobCard(job, { savedIds, profile }) {
         </div>
         <div>
           <div class="cs-label">Last Date</div>
-          <div class="cs-val mono">${escapeHtml(lastDateLabel)}</div>
+          <div class="cs-val mono" title="${job.is_date_verified ? escapeHtml(job.application_end_date) : 'Open official notice to confirm exact last date'}">${escapeHtml(lastDateLabel)}</div>
         </div>
       </div>
 
@@ -421,12 +420,13 @@ export function renderJobsDirectory(result, facets, state) {
 
 export function renderStatesDirectory(data) {
   const states = data.states || [];
+  const allIndiaOpen = (states.find((s) => s.state === 'All India') || {}).open_jobs || 0;
   return `
     <div class="page-header">
       <div>
-        <div class="section-kicker">Nationwide Coverage</div>
-        <h1 class="page-title">All States &amp; Central Boards</h1>
-        <p class="page-subtitle">Direct access to Public Service Commissions and official job boards across all 28 Indian states, J&amp;K, Delhi, and All-India Central agencies.</p>
+        <div class="section-kicker">Nationwide Multi-Department Coverage</div>
+        <h1 class="page-title">All States &amp; Central Departments</h1>
+        <p class="page-subtitle">Tracks State PSCs, Subordinate Selection Boards, Police Boards, High Courts, Teaching, Health, Power Utilities &amp; All-India Central/PSU agencies across all 28 states, Delhi &amp; J&amp;K.</p>
       </div>
       <input id="state-filter-input" type="search" placeholder="Filter states…" style="height:38px; padding:0 14px; border-radius:999px; border:1px solid var(--border); background:var(--surface); width:220px;">
     </div>
@@ -436,16 +436,18 @@ export function renderStatesDirectory(data) {
         <div class="state-card" data-state-name="${escapeHtml(s.state.toLowerCase())}">
           <div class="state-card-top">
             <h3>${escapeHtml(s.state)}</h3>
-            <span class="pill ${s.open_jobs > 0 ? 'pill-open' : 'pill-muted'}">${s.open_jobs} open</span>
+            <span class="pill ${s.open_jobs > 0 ? 'pill-open' : 'pill-muted'}">${s.state === 'All India' ? `${s.open_jobs} active` : `${s.open_jobs} state`}</span>
           </div>
           <div class="muted" style="font-size:12px;">
-            ${s.open_vacancies > 0 ? `<span class="mono" style="font-weight:600;color:var(--text);">${formatNumber(s.open_vacancies)}</span> open vacancies tracked` : 'Official portal monitored for new releases'}
+            ${s.state === 'All India'
+              ? `${s.boards.length} Central, PSU, Banking, Railway, Defence &amp; Health agencies`
+              : `${s.boards.length} dept(s) tracked` + (allIndiaOpen > 0 ? ` &bull; +<strong>${allIndiaOpen}</strong> All-India jobs eligible` : '')}
           </div>
           <div class="board-link-list">
-            ${s.boards.slice(0, 6).map((b) => `
+            ${s.boards.slice(0, 8).map((b) => `
               <a class="board-link" href="${escapeHtml(safeUrl(b.portal_url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.short_name)} ${icon('external')}</a>
             `).join('')}
-            ${s.boards.length > 6 ? `<span class="board-link">+${s.boards.length - 6} more</span>` : ''}
+            ${s.boards.length > 8 ? `<span class="board-link">+${s.boards.length - 8} more</span>` : ''}
           </div>
           <button class="btn-card-details" style="align-self:flex-start; margin-top:auto;" data-quick-state="${escapeHtml(s.state)}">
             View ${escapeHtml(s.state === 'All India' ? 'Central & PSU' : s.state)} Jobs ${icon('arrowRight')}
