@@ -8,10 +8,12 @@ services:
     envVars:
       - key: HOST
         value: 0.0.0.0
+      - key: SEED_DEMO_DATA
+        value: "false"
       - key: AUTO_SYNC_ENABLED
         value: "true"
       - key: AUTO_SYNC_INTERVAL_HOURS
-        value: "6"
+        value: "4"
       - key: AUTO_SYNC_ON_START
         value: "true"
       - key: DB_PATH
