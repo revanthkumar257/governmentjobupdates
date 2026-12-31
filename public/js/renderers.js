@@ -28,9 +28,10 @@ export function renderJobCard(job, { savedIds, profile }) {
   else if (elig.status === 'check') eligPill = `<span class="pill pill-gold">Check Notes</span>`;
   else if (elig.status === 'ineligible') eligPill = `<span class="pill pill-muted">Outside Criteria</span>`;
 
-  const vacLabel = job.vacancies ? formatNumber(job.vacancies) : 'Per Notice';
-  const qualShort = (job.qualification_levels || [])[0] || 'In Notice';
-  const lastDateLabel = job.is_date_verified ? formatDateShort(job.application_end_date) : 'Open Notice';
+  const vacLabel = job.vacancies ? formatNumber(job.vacancies) : 'Official';
+  const pubLabel = job.notification_date ? formatDateShort(job.notification_date) : 'Not listed';
+  const lastDateLabel = job.is_date_verified ? formatDateShort(job.application_end_date) : 'See notice';
+  const qualPill = (job.qualification_levels || [])[0] ? `<span class="pill pill-muted">${escapeHtml(job.qualification_levels[0])}</span>` : '';
 
   return `
     <article class="job-card" data-job-id="${escapeHtml(job.id)}">
@@ -39,7 +40,7 @@ export function renderJobCard(job, { savedIds, profile }) {
           <div class="org-badge ${catCls}">${escapeHtml((job.org_short || 'GOV').slice(0, 5))}</div>
           <div class="org-text">
             <div class="org-short">${escapeHtml(job.org_short)}</div>
-            <div class="org-state">${escapeHtml(job.state)} &bull; ${escapeHtml(formatDateShort(job.notification_date))}</div>
+            <div class="org-state">${escapeHtml(job.state)} &bull; ${escapeHtml(job.category)}</div>
           </div>
         </div>
         <button class="bookmark-btn ${isSaved ? 'saved' : ''}" data-action="bookmark" data-id="${escapeHtml(job.id)}" aria-label="Save job" title="${isSaved ? 'Remove bookmark' : 'Save job'}">
@@ -51,22 +52,22 @@ export function renderJobCard(job, { savedIds, profile }) {
 
       <div class="card-meta-line">
         ${statusPill}
-        <span class="pill pill-muted">${escapeHtml(job.category)}</span>
+        ${qualPill}
         ${eligPill}
       </div>
 
       <div class="card-stats">
         <div>
-          <div class="cs-label">Vacancies</div>
-          <div class="cs-val mono">${escapeHtml(vacLabel)}</div>
-        </div>
-        <div>
-          <div class="cs-label">Qualification</div>
-          <div class="cs-val" title="${escapeHtml(job.qualification_summary)}">${escapeHtml(qualShort)}</div>
+          <div class="cs-label">Published</div>
+          <div class="cs-val mono">${escapeHtml(pubLabel)}</div>
         </div>
         <div>
           <div class="cs-label">Last Date</div>
-          <div class="cs-val mono" title="${job.is_date_verified ? escapeHtml(job.application_end_date) : 'Open official notice to confirm exact last date'}">${escapeHtml(lastDateLabel)}</div>
+          <div class="cs-val mono" ${job.is_date_verified ? '' : 'style="color:var(--text-muted);"'} title="${job.is_date_verified ? escapeHtml(job.application_end_date) : 'Open official notice to confirm exact last date'}">${escapeHtml(lastDateLabel)}</div>
+        </div>
+        <div>
+          <div class="cs-label">Vacancies</div>
+          <div class="cs-val mono">${escapeHtml(vacLabel)}</div>
         </div>
       </div>
 
@@ -90,7 +91,7 @@ export function renderJobsTable(jobs, { savedIds }) {
           <thead>
             <tr>
               <th>Organization &amp; Role</th>
-              <th>Sector / State</th>
+              <th>Published</th>
               <th>Posts</th>
               <th>Last Date</th>
               <th>Action</th>
@@ -99,21 +100,20 @@ export function renderJobsTable(jobs, { savedIds }) {
           <tbody>
             ${jobs.map((j) => {
               const isSaved = savedIds.has(j.id);
-              const dlClass = !j.is_open ? 'muted' : j.days_to_deadline <= 3 ? 'style="color:var(--danger);font-weight:700;"' : '';
+              const dlClass = !j.is_open ? 'muted' : j.is_date_verified && j.days_to_deadline <= 3 ? 'style="color:var(--danger);font-weight:700;"' : '';
               return `
                 <tr>
                   <td>
                     <span class="row-title" data-action="open-detail" data-id="${escapeHtml(j.id)}">${escapeHtml(j.title)}</span>
-                    <div class="row-sub">${escapeHtml(j.org_short)} &bull; ${escapeHtml((j.qualification_levels || []).slice(0, 2).join(', '))} &bull; Posted ${escapeHtml(formatDateShort(j.notification_date))}</div>
+                    <div class="row-sub">${escapeHtml(j.org_short)} &bull; ${escapeHtml(j.state)}${(j.qualification_levels || []).length ? ` &bull; ${escapeHtml(j.qualification_levels.slice(0, 2).join(', '))}` : ''}</div>
                   </td>
-                  <td>
-                    <div style="font-weight:600; font-size:12.5px;">${escapeHtml(j.category)}</div>
-                    <div class="row-sub">${escapeHtml(j.state)}</div>
+                  <td class="mono" style="white-space:nowrap; font-size:12px;">
+                    ${j.notification_date ? escapeHtml(formatDateShort(j.notification_date)) : '<span class="muted">Not listed</span>'}
                   </td>
-                  <td class="mono" style="font-weight:600;">${escapeHtml(formatNumber(j.vacancies))}</td>
+                  <td class="mono" style="font-weight:600;">${j.vacancies ? escapeHtml(formatNumber(j.vacancies)) : '<span class="muted">—</span>'}</td>
                   <td class="mono" ${dlClass}>
-                    ${j.is_date_verified ? escapeHtml(formatDateShort(j.application_end_date)) : 'Check PDF'}
-                    <div class="row-sub">${!j.is_date_verified ? 'Verify on portal' : j.is_open ? `${j.days_to_deadline}d left` : 'Closed'}</div>
+                    ${j.is_date_verified ? escapeHtml(formatDateShort(j.application_end_date)) : '<span class="muted">See notice</span>'}
+                    <div class="row-sub">${!j.is_date_verified ? 'Confirm on portal' : j.is_open ? `${j.days_to_deadline}d left` : 'Closed'}</div>
                   </td>
                   <td>
                     <div style="display:flex; align-items:center; gap:6px;">
@@ -219,20 +219,20 @@ export function renderDashboard(data, state) {
     <section class="section-block">
       <div class="section-head">
         <div>
-          <div class="section-kicker">Today's Edition</div>
-          <h2 class="section-title">Released Today (${formatNumber(today_jobs.length)})</h2>
+          <div class="section-kicker">Open for Application</div>
+          <h2 class="section-title">Currently Open Vacancies (${formatNumber(metrics.active_notices)})</h2>
         </div>
-        <button class="link-btn" data-see-today="${escapeHtml(today)}">See all ${formatNumber(today_jobs.length)} updates →</button>
+        <button class="link-btn" data-route-go="jobs">See all ${formatNumber(metrics.active_notices)} active →</button>
       </div>
       ${today_jobs.length
         ? `<div class="jobs-grid">${today_jobs.slice(0, 3).map((j) => renderJobCard(j, state)).join('')}</div>
-           ${today_jobs.length > 3
+           ${metrics.active_notices > 3
              ? `<div class="load-more-bar">
-                  <span>Showing <strong>3</strong> of <strong class="mono">${formatNumber(today_jobs.length)}</strong> notifications released today.</span>
-                  <button class="btn-primary" data-see-today="${escapeHtml(today)}">See All ${formatNumber(today_jobs.length)} Today's Updates ${icon('arrowRight')}</button>
+                  <span>Showing top <strong>3</strong> of <strong class="mono">${formatNumber(metrics.active_notices)}</strong> open notices (future closing dates prioritized first).</span>
+                  <button class="btn-primary" data-route-go="jobs">See All ${formatNumber(metrics.active_notices)} Open Vacancies ${icon('arrowRight')}</button>
                 </div>`
              : ''}`
-        : `<div class="surface-panel empty-state"><p>No notifications recorded for today yet. Try syncing official portals.</p></div>`
+        : `<div class="surface-panel empty-state"><p>No active open notices cached yet. Click <strong>Sync Now</strong> to pull live government portals.</p></div>`
       }
     </section>
 
@@ -316,7 +316,7 @@ export function renderDateWise(data, state) {
       </button>
       ${groups.map((g) => `
         <button class="date-chip ${selectedDate === g.date ? 'active' : ''}" data-select-date="${escapeHtml(g.date)}">
-          <span class="date-chip-day">${escapeHtml(g.label === 'Today' || g.label === 'Yesterday' ? g.label : formatDateShort(g.date).replace(/ \d{4}$/, ''))}</span>
+          <span class="date-chip-day">${escapeHtml(g.date === 'undated' ? 'No Date' : (g.label === 'Today' || g.label === 'Yesterday' ? g.label : formatDateShort(g.date).replace(/ \d{4}$/, '')))}</span>
           <span class="date-chip-cnt">${formatNumber(g.count)} jobs</span>
         </button>
       `).join('')}
@@ -331,10 +331,10 @@ export function renderDateWise(data, state) {
             <section class="date-group">
               <div class="date-group-header">
                 <div class="date-group-title">
-                  <span>${escapeHtml(g.label === 'Today' || g.label === 'Yesterday' ? `${g.label} — ${formatDateHeading(g.date)}` : formatDateHeading(g.date))}</span>
+                  <span>${escapeHtml(g.date === 'undated' ? g.label : (g.label === 'Today' || g.label === 'Yesterday' ? `${g.label} — ${formatDateHeading(g.date)}` : formatDateHeading(g.date)))}</span>
                   ${g.label === 'Today' ? `<span class="pill pill-gold">Latest</span>` : ''}
                 </div>
-                <span class="mono muted" style="font-size:12.5px;">${formatNumber(g.count)} notices &bull; ${formatNumber(g.vacancies)} posts</span>
+                <span class="mono muted" style="font-size:12.5px;">${formatNumber(g.count)} notices${g.vacancies ? ` &bull; ${formatNumber(g.vacancies)} posts` : ''}</span>
               </div>
               <div class="jobs-grid">${shownJobs.map((j) => renderJobCard(j, state)).join('')}</div>
               ${remaining > 0
@@ -621,7 +621,7 @@ export function renderDetailDrawer(job, { savedIds, profile }) {
       <div class="detail-section">
         <h4>Important Dates</h4>
         <table class="kv-table">
-          <tr><td>Notification Released</td><td class="mono">${escapeHtml(formatDateShort(job.notification_date))}</td></tr>
+          <tr><td>Notification Released</td><td class="mono">${job.notification_date ? escapeHtml(formatDateShort(job.notification_date)) : 'Date not listed on portal'}</td></tr>
           <tr><td>Application Start</td><td class="mono">${escapeHtml(formatDateShort(job.application_start_date))}</td></tr>
           <tr><td>Closing Date</td><td class="mono">${job.is_date_verified ? `${escapeHtml(formatDateShort(job.application_end_date))} ${job.is_open ? `(${job.days_to_deadline}d left)` : '(Closed)'}` : 'Not stated in link — verify in official PDF'}</td></tr>
           <tr><td>Exam Date</td><td class="mono">${job.exam_date ? escapeHtml(formatDateShort(job.exam_date)) : 'Notified later / No written exam'}</td></tr>
