@@ -855,3 +855,166 @@ export function renderAiMessage(msg) {
       }).join('')}</div>` : '';
   return `<div class="msg bot">${renderMarkdownLite(msg.text)}${jobsHtml}</div>`;
 }
+
+export function renderAboutPage() {
+  return `
+    <article class="legal-doc">
+      <div class="page-header">
+        <div>
+          <div class="section-kicker">About Our Platform</div>
+          <h1 class="page-title">About governmentjobupdates</h1>
+          <p class="page-subtitle">A free, independent portal helping Indian aspirants track verified government vacancies and daily current affairs in one calm workspace.</p>
+        </div>
+      </div>
+
+      <div class="surface-panel legal-card">
+        <h2>Our Mission</h2>
+        <p>Every day, recruitment notifications are scattered across more than a hundred Central Government, State Public Service Commission, Subordinate Board, Police, High Court, PSU, Banking, Railway, Defence, Medical, and Teaching websites. <strong>governmentjobupdates</strong> brings these public notifications together in one fast, clutter-free, universal-English platform so aspirants spend less time hunting links and more time preparing.</p>
+
+        <h2>How We Verify &amp; Update Information</h2>
+        <ul>
+          <li><strong>Direct Official Portals Only:</strong> We monitor 124 official government and PSU recruitment boards across All India, all 28 States, Delhi, and Jammu &amp; Kashmir.</li>
+          <li><strong>Active Vacancies Only:</strong> Our automated collectors filter out results, admit cards, answer keys, closure notices, and expired deadlines. When a closing date is not printed on the source link, we clearly ask applicants to verify it in the official PDF instead of inventing a date.</li>
+          <li><strong>Frequent Automated Syncs:</strong> Live India &amp; World Current Affairs refresh every <strong>5 minutes</strong> from PIB India, DD News, The Hindu, and BBC World. Recruitment board listings refresh automatically every <strong>3 hours</strong>.</li>
+          <li><strong>Direct Apply Links:</strong> Every <em>Apply Now</em> and <em>Notification PDF</em> button redirects straight to the official recruiting agency portal. We never charge fees or ask for application submissions on our site.</li>
+        </ul>
+
+        <h2>Exam-Focused Daily Current Affairs</h2>
+        <p>Alongside job alerts, our Daily Current Affairs section organizes headlines into exam-ready tracks for <strong>UPSC CSE, SSC CGL / CHSL, Banking (IBPS / SBI / RBI), RRB Railways, State PSCs, and Defence (CDS / AFCAT / NDA)</strong>, with concise topic tips so candidates can complete a focused 15–20 minute daily revision.</p>
+
+        <h2>Free Forever</h2>
+        <p><strong>governmentjobupdates</strong> is free for students and job seekers across India. To keep servers and automated checks running without paywalls, we may display non-intrusive advertising (such as Google AdSense) in compliance with Google Publisher Policies.</p>
+
+        <div class="legal-actions">
+          <button class="btn-primary" data-route-go="jobs">Browse Open Vacancies ${icon('arrowRight')}</button>
+          <a class="btn-wa" href="${escapeHtml(WHATSAPP_CHANNEL_URL)}" target="_blank" rel="noopener noreferrer">${icon('whatsapp')} Join WhatsApp Channel</a>
+          <button class="btn-secondary" data-route-go="contact">Contact Us</button>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+export function renderContactPage() {
+  return `
+    <article class="legal-doc">
+      <div class="page-header">
+        <div>
+          <div class="section-kicker">Feedback &amp; Corrections</div>
+          <h1 class="page-title">Contact Us</h1>
+          <p class="page-subtitle">Report an expired link, suggest an official government portal, or share feedback about governmentjobupdates.</p>
+        </div>
+      </div>
+
+      <div class="split-layout">
+        <div class="surface-panel legal-card">
+          <h2>Send a Message</h2>
+          <p class="muted" style="margin-top:-6px;">Use the form below to report a correction, suggest a missing recruitment board, or ask a general question about the website.</p>
+          <form id="contact-form" class="legal-form">
+            <div class="form-grid">
+              <label class="field"><span>Your Name</span><input name="name" required placeholder="e.g. Kiran Kumar"></label>
+              <label class="field"><span>Topic</span><select name="topic"><option>Report Expired / Wrong Date</option><option>Suggest Official Govt Portal</option><option>General Feedback</option><option>Privacy / Legal Request</option></select></label>
+            </div>
+            <label class="field"><span>Job / Page Link (optional)</span><input name="url" type="url" placeholder="https://governmentjobupdates.vercel.app/..."></label>
+            <label class="field"><span>Message</span><textarea name="message" rows="5" required placeholder="Share the details so we can review and update quickly…"></textarea></label>
+            <div>
+              <button class="btn-primary" type="submit">${icon('send')} Submit Feedback</button>
+            </div>
+          </form>
+        </div>
+
+        <aside style="display:flex; flex-direction:column; gap:16px;">
+          <div class="surface-panel legal-card">
+            <h3>Official Updates Channel</h3>
+            <p class="muted">Join our free WhatsApp Channel for instant job notifications and daily Current Affairs digests.</p>
+            <a class="btn-wa" href="${escapeHtml(WHATSAPP_CHANNEL_URL)}" target="_blank" rel="noopener noreferrer">${icon('whatsapp')} Join WhatsApp Channel ${icon('external')}</a>
+          </div>
+          <div class="surface-panel legal-card">
+            <h3>Important Notice</h3>
+            <p class="muted">We are an independent information portal — <strong>not</strong> a recruiting agency. Please do not send resumes, identity documents, Aadhaar numbers, or application fees through this contact form. Always submit job applications directly on the official government website.</p>
+          </div>
+        </aside>
+      </div>
+    </article>
+  `;
+}
+
+export function renderPrivacyPage() {
+  return `
+    <article class="legal-doc">
+      <div class="page-header">
+        <div>
+          <div class="section-kicker">Legal &amp; Data Transparency</div>
+          <h1 class="page-title">Privacy Policy</h1>
+          <p class="page-subtitle">Last updated: January 2027 &bull; Applies to governmentjobupdates.vercel.app</p>
+        </div>
+      </div>
+
+      <div class="surface-panel legal-card">
+        <h2>1. Information We Collect</h2>
+        <p><strong>governmentjobupdates</strong> does not require account registration, passwords, or payment details to browse job notifications or Current Affairs. Any personal preferences you configure — such as your saved jobs, saved Current Affairs bookmarks, optional eligibility profile (qualification, age, category, home state), and light/dark theme preference — are stored locally inside your own browser using <code>localStorage</code> and are not sold to third parties.</p>
+
+        <h2>2. Cookies &amp; Third-Party Advertising (Google AdSense)</h2>
+        <p>To keep this website free for all aspirants, we may serve advertisements through third-party vendors, including <strong>Google AdSense</strong>.</p>
+        <ul>
+          <li>Third-party vendors, including Google, use cookies to serve ads based on a user’s prior visits to this website or other websites on the internet.</li>
+          <li>Google’s use of advertising cookies enables it and its partners to serve ads to visitors based on their visit to this site and/or other sites on the internet.</li>
+          <li>You may opt out of personalized advertising at any time by visiting <a href="https://adssettings.google.com/" target="_blank" rel="noopener noreferrer" class="wa-inline-link" style="margin-top:0;">Google Ads Settings</a> or <a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener noreferrer" class="wa-inline-link" style="margin-top:0;">aboutads.info</a>.</li>
+        </ul>
+
+        <h2>3. Log Data &amp; Analytics</h2>
+        <p>Like most standard websites, our hosting provider (Vercel) may automatically record basic technical information such as IP address, browser type, referring page, and timestamps strictly for security, performance, and uptime monitoring.</p>
+
+        <h2>4. External Government &amp; News Links</h2>
+        <p>Our listings redirect directly to official government recruitment websites, PDFs, and public news publishers (such as PIB India, DD News, The Hindu, and BBC World). We are not responsible for the privacy practices or content of external websites. Please review the respective website’s privacy policy before submitting any personal information.</p>
+
+        <h2>5. Children’s Privacy</h2>
+        <p>This website is intended as an educational and career information resource for general audiences and exam aspirants. We do not knowingly collect personally identifiable information from children under 13.</p>
+
+        <h2>6. Changes to This Policy</h2>
+        <p>We may update this Privacy Policy periodically as new features or advertising partners are added. Any changes will be reflected on this page with an updated revision date.</p>
+
+        <div class="legal-actions">
+          <button class="btn-secondary" data-route-go="disclaimer">Read Disclaimer</button>
+          <button class="btn-secondary" data-route-go="contact">Contact Us</button>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+export function renderDisclaimerPage() {
+  return `
+    <article class="legal-doc">
+      <div class="page-header">
+        <div>
+          <div class="section-kicker">Official Affiliation Notice</div>
+          <h1 class="page-title">Disclaimer</h1>
+          <p class="page-subtitle">Last updated: January 2027 &bull; Important guidance for all applicants</p>
+        </div>
+      </div>
+
+      <div class="surface-panel legal-card">
+        <h2>Not a Government Website</h2>
+        <p><strong>governmentjobupdates</strong> (<code>governmentjobupdates.vercel.app</code>) is an <strong>independent, non-government informational platform</strong>. We are <strong>not affiliated with, endorsed by, or representing</strong> the Government of India, any State Government, Union Territory administration, UPSC, SSC, RRB, IBPS, SBI, RBI, any State Public Service Commission, PSU, Defence force, or recruitment board.</p>
+
+        <h2>Accuracy &amp; Verification</h2>
+        <p>We make every effort to aggregate active vacancy notices directly from official public portals and keep closing dates accurate by hiding expired entries. However, recruitment boards may publish corrigendums, date extensions, syllabus revisions, or cancellations at any time. <strong>Always verify all details — vacancies, eligibility, age limits, fees, exam dates, and instructions — from the official notification PDF and official recruitment portal before applying or paying any fee.</strong></p>
+
+        <h2>No Recruitment Fees or Intermediaries</h2>
+        <p><strong>governmentjobupdates</strong> never conducts recruitment, never collects job application fees, and never guarantees selection. Beware of fraudulent calls, emails, or messages promising government jobs in exchange for money.</p>
+
+        <h2>Current Affairs &amp; News Attribution</h2>
+        <p>Headlines and short summaries in the Daily Current Affairs section are aggregated from public RSS feeds (including PIB India, DD News, The Hindu, BBC World, and Google News India) for educational exam-preparation purposes. All trademarks, headlines, images, and original articles belong to their respective publishers, and every card links directly to the original source article.</p>
+
+        <h2>Report a Correction</h2>
+        <p>If you notice an outdated notice, incorrect deadline, or broken link, please let us know via our <button class="link-btn" data-route-go="contact" style="font-weight:700;">Contact Us</button> page so we can review and update it promptly.</p>
+
+        <div class="legal-actions">
+          <button class="btn-primary" data-route-go="sources">View All 124 Official Sources</button>
+          <button class="btn-secondary" data-route-go="privacy">Privacy Policy</button>
+        </div>
+      </div>
+    </article>
+  `;
+}

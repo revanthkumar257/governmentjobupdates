@@ -1,4 +1,4 @@
-name: Scheduled Vercel Auto-Refresh (Every 3 Hours)
+name: Scheduled Vercel Auto-Refresh & Telegram Alerts (Every 3 Hours)
 
 on:
   schedule:
@@ -20,3 +20,32 @@ jobs:
           fi
           curl -fsS -X POST "$HOOK_URL" > /dev/null
           echo "Triggered scheduled Vercel rebuild successfully!"
+
+  post-telegram-updates:
+    needs: trigger-vercel-rebuild
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Restore Telegram posted history cache
+        uses: actions/cache@v4
+        with:
+          path: .telegram-state.json
+          key: telegram-state-${{ github.run_id }}
+          restore-keys: |
+            telegram-state-
+
+      - name: Post new jobs & daily Current Affairs to Telegram Channel
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+          SITE_URL: "https://governmentjobupdates.vercel.app"
+          WHATSAPP_CHANNEL_URL: "https://whatsapp.com/channel/0029VbEjDqlEquiUbxj8Cs3w"
+        run: node scripts/post-telegram.js

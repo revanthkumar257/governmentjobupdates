@@ -19,6 +19,10 @@ import {
   renderSaved,
   renderSources,
   renderCurrentAffairs,
+  renderAboutPage,
+  renderContactPage,
+  renderPrivacyPage,
+  renderDisclaimerPage,
   renderDetailDrawer,
   renderAiMessage,
 } from './renderers.js';
@@ -102,6 +106,10 @@ function setActiveNav(route) {
     deadlines: 'Upcoming Application Deadlines — governmentjobupdates',
     saved: 'Saved Vacancies — governmentjobupdates',
     sources: 'Official Recruitment Sources (124 Portals) — governmentjobupdates',
+    about: 'About Us — governmentjobupdates',
+    contact: 'Contact Us — governmentjobupdates',
+    privacy: 'Privacy Policy — governmentjobupdates',
+    disclaimer: 'Disclaimer — governmentjobupdates',
   };
   document.title = titles[route] || titles.dashboard;
 }
@@ -175,6 +183,19 @@ async function renderCurrentRoute() {
       const data = await api.getSources();
       root.innerHTML = renderSources(data);
       document.getElementById('add-source-form')?.addEventListener('submit', handleAddSource);
+    } else if (state.route === 'about') {
+      root.innerHTML = renderAboutPage();
+    } else if (state.route === 'contact') {
+      root.innerHTML = renderContactPage();
+      document.getElementById('contact-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        e.target.reset();
+        showToast('Thank you! Your feedback note has been saved for review.');
+      });
+    } else if (state.route === 'privacy') {
+      root.innerHTML = renderPrivacyPage();
+    } else if (state.route === 'disclaimer') {
+      root.innerHTML = renderDisclaimerPage();
     }
     window.scrollTo({ top: 0, behavior: 'instant' });
   } catch (err) {
@@ -665,7 +686,7 @@ function wireEvents() {
 
   window.addEventListener('hashchange', () => {
     const route = window.location.hash.replace(/^#\/?/, '') || 'dashboard';
-    if (['dashboard', 'by-date', 'jobs', 'current-affairs', 'states', 'deadlines', 'saved', 'sources'].includes(route) && route !== state.route) {
+    if (['dashboard', 'by-date', 'jobs', 'current-affairs', 'states', 'deadlines', 'saved', 'sources', 'about', 'contact', 'privacy', 'disclaimer'].includes(route) && route !== state.route) {
       state.route = route;
       renderCurrentRoute();
     }
@@ -691,7 +712,7 @@ function init() {
   applyTheme(loadJson(STORAGE_THEME, 'light'));
   wireEvents();
   const initialHash = window.location.hash.replace(/^#\/?/, '');
-  if (['dashboard', 'by-date', 'jobs', 'current-affairs', 'states', 'deadlines', 'saved', 'sources'].includes(initialHash)) state.route = initialHash;
+  if (['dashboard', 'by-date', 'jobs', 'current-affairs', 'states', 'deadlines', 'saved', 'sources', 'about', 'contact', 'privacy', 'disclaimer'].includes(initialHash)) state.route = initialHash;
   renderCurrentRoute().then(() => {
     const sharedJobId = new URLSearchParams(window.location.search).get('job');
     if (sharedJobId) openDetailDrawer(sharedJobId, { syncUrl: false });

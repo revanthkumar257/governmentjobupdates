@@ -8,6 +8,7 @@ const { isValidActiveNotice, parseRealDeadline, parseHtmlNotices, parseRssItems 
 const { extractTextFromPdfBuffer } = require('../src/pdfText');
 const { parseNewsRss, extractImageUrl, classifyTopic, tagExams } = require('../src/currentAffairs');
 const caServerless = require('../api/current-affairs');
+const tgPoster = require('../scripts/post-telegram');
 const { createServer } = require('../server');
 
 let db;
@@ -235,5 +236,31 @@ describe('Daily Current Affairs Engine & API', () => {
     assert.equal(mockRes.statusCode, 204);
     assert.equal(headers['access-control-allow-origin'], '*');
     assert.equal(body, '');
+  });
+
+  test('Telegram auto-poster formats job & Current Affairs messages with deep links back to the site', () => {
+    const jobMsg = tgPoster.formatJobMessage({
+      id: 'isro-sc-2027',
+      title: 'Recruitment of Scientist / Engineer <SC>',
+      organization: 'ISRO',
+      org_short: 'ISRO',
+      state: 'All India',
+      category: 'PSUs & Engineering',
+      vacancies: 45,
+      qualification_summary: 'B.Tech / B.E.',
+      notification_date: '2027-01-02',
+      application_end_date: '2027-02-10',
+      is_date_verified: true,
+    });
+    assert.equal(jobMsg.parse_mode, 'HTML');
+    assert.match(jobMsg.text, /&lt;SC&gt;/);
+    assert.equal(jobMsg.reply_markup.inline_keyboard[0][0].url, 'https://governmentjobupdates.vercel.app/?job=isro-sc-2027');
+    assert.match(jobMsg.reply_markup.inline_keyboard[1][0].url, /whatsapp\.com\/channel\/0029VbEjDqlEquiUbxj8Cs3w/);
+
+    const caMsg = tgPoster.formatCurrentAffairsMessage([
+      { scope: 'India', topic: 'Economy & Banking', title: 'RBI releases financial stability report' },
+    ], '2027-01-02');
+    assert.equal(caMsg.reply_markup.inline_keyboard[0][0].url, 'https://governmentjobupdates.vercel.app/#/current-affairs');
+    assert.match(caMsg.text, /RBI releases financial stability report/);
   });
 });

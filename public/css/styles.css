@@ -1672,6 +1672,85 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
 
 [data-theme="dark"] .footer-wa-link { color: #34d399 !important; }
 
+/* --- Footer Policy Row & Editorial Legal Pages --- */
+.footer-bottom-row {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.footer-policy-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+}
+
+.legal-doc {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.legal-card {
+  padding: 26px 28px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+
+.legal-card h2 {
+  margin: 22px 0 8px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.legal-card h2:first-child { margin-top: 0; }
+.legal-card h3 { margin: 0 0 8px; font-family: var(--font-display); font-size: 15.5px; color: var(--text); }
+.legal-card p { margin: 0 0 12px; }
+.legal-card ul { margin: 0 0 14px; padding-left: 20px; }
+.legal-card li { margin-bottom: 6px; }
+.legal-card code { font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-radius: 5px; background: var(--surface-subtle); }
+
+.legal-actions {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.legal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.legal-form textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13.5px;
+  resize: vertical;
+}
+
+.legal-form textarea:focus {
+  outline: none;
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 3px var(--gold-soft);
+}
+
 /* --- Current Affairs Digest --- */
 .ca-hero-bar {
   display: flex;
