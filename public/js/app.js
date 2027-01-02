@@ -1,6 +1,15 @@
 import { api } from './api.js';
 import { hydrateStaticIcons, icon } from './icons.js';
-import { showToast, hasActiveProfile, escapeHtml } from './ui.js';
+import {
+  showToast,
+  hasActiveProfile,
+  escapeHtml,
+  copyToClipboard,
+  buildJobShareUrl,
+  buildJobWhatsAppPost,
+  buildDailyJobsWhatsAppPost,
+  buildCurrentAffairsWhatsAppPost,
+} from './ui.js';
 import {
   renderDashboard,
   renderDateWise,
@@ -51,6 +60,7 @@ const state = {
   }],
   aiJobContext: null,
   detailJobId: null,
+  latestCaData: null,
 };
 
 function loadJson(key, fallback) {
@@ -130,6 +140,7 @@ async function renderCurrentRoute() {
       if (jump) jump.addEventListener('change', (e) => { state.selectedDate = e.target.value || 'all'; renderCurrentRoute(); });
     } else if (state.route === 'current-affairs') {
       const data = await api.getCurrentAffairs(state.caFilters);
+      state.latestCaData = data;
       root.innerHTML = renderCurrentAffairs(data, state);
       let caTimer;
       const caInput = document.getElementById('ca-search-input');
@@ -178,8 +189,13 @@ function navigate(route) {
   renderCurrentRoute();
 }
 
-async function openDetailDrawer(jobId) {
+async function openDetailDrawer(jobId, { syncUrl = true } = {}) {
   state.detailJobId = jobId;
+  if (syncUrl) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('job', jobId);
+    window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+  }
   document.getElementById('detail-overlay').classList.remove('hidden');
   document.getElementById('detail-drawer').classList.remove('hidden');
   const content = document.getElementById('detail-content');
@@ -194,6 +210,11 @@ async function openDetailDrawer(jobId) {
 
 function closeDetailDrawer() {
   state.detailJobId = null;
+  const url = new URL(window.location.href);
+  if (url.searchParams.has('job')) {
+    url.searchParams.delete('job');
+    window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+  }
   document.getElementById('detail-overlay').classList.add('hidden');
   document.getElementById('detail-drawer').classList.add('hidden');
 }
@@ -583,6 +604,24 @@ function wireEvents() {
     }
     if (action === 'open-detail') openDetailDrawer(actionEl.dataset.id);
     else if (action === 'close-detail') closeDetailDrawer();
+    else if (action === 'copy-wa-post') {
+      try {
+        const job = await api.getJobById(actionEl.dataset.id);
+        await copyToClipboard(buildJobWhatsAppPost(job));
+        showToast('WhatsApp channel post copied! Paste it into your channel.');
+      } catch (err) { showToast(err.message); }
+    } else if (action === 'copy-job-link') {
+      await copyToClipboard(buildJobShareUrl(actionEl.dataset.id));
+      showToast('Direct job link copied!');
+    } else if (action === 'copy-daily-wa') {
+      const dash = state.dashboard || await api.getDashboard();
+      await copyToClipboard(buildDailyJobsWhatsAppPost(dash));
+      showToast('Today’s top 5 jobs post copied! Paste into your WhatsApp Channel.');
+    } else if (action === 'copy-ca-wa') {
+      const ca = state.latestCaData || await api.getCurrentAffairs({ days: 7 });
+      await copyToClipboard(buildCurrentAffairsWhatsAppPost(ca.items || [], ca.today || ''));
+      showToast('Daily Current Affairs digest copied for WhatsApp Channel!');
+    }
     else if (action === 'bookmark') toggleBookmark(actionEl.dataset.id);
     else if (action === 'open-ai') openAiDrawer(null);
     else if (action === 'ask-about-job') {
@@ -653,7 +692,10 @@ function init() {
   wireEvents();
   const initialHash = window.location.hash.replace(/^#\/?/, '');
   if (['dashboard', 'by-date', 'jobs', 'current-affairs', 'states', 'deadlines', 'saved', 'sources'].includes(initialHash)) state.route = initialHash;
-  renderCurrentRoute();
+  renderCurrentRoute().then(() => {
+    const sharedJobId = new URLSearchParams(window.location.search).get('job');
+    if (sharedJobId) openDetailDrawer(sharedJobId, { syncUrl: false });
+  });
   startLiveAutoRefresh();
 }
 

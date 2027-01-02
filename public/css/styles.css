@@ -1556,6 +1556,122 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
 .toast-container { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 100; }
 .toast { padding: 10px 18px; border-radius: 999px; background: var(--surface-ink); color: #fff; font-size: 13px; font-weight: 500; box-shadow: var(--shadow-lg); border: 1px solid rgba(255,255,255,0.1); }
 
+/* --- WhatsApp Channel Growth & Share UI --- */
+.wa-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 22px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 60%, #faf9f6 100%);
+  border: 1px solid #a7f3d0;
+  box-shadow: var(--shadow-xs);
+}
+
+[data-theme="dark"] .wa-banner {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.14) 0%, rgba(13, 148, 136, 0.1) 100%);
+  border-color: rgba(52, 211, 153, 0.3);
+}
+
+.wa-banner-copy {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.wa-banner-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #128c7e;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 6px 14px -4px rgba(18, 140, 126, 0.45);
+}
+
+.wa-banner-icon svg { width: 22px; height: 22px; }
+
+.wa-banner-title {
+  margin: 0 0 3px;
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.wa-banner-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.wa-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.btn-wa {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 0;
+  background: #128c7e;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, transform 0.12s ease;
+}
+
+.btn-wa:hover {
+  background: #0f766e;
+  transform: translateY(-1px);
+}
+
+.share-box {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+}
+
+.wa-inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0f766e;
+}
+
+[data-theme="dark"] .wa-inline-link { color: #34d399; }
+.wa-inline-link:hover { text-decoration: underline; }
+
+.footer-wa-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #0f766e !important;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .footer-wa-link { color: #34d399 !important; }
+
 /* --- Current Affairs Digest --- */
 .ca-hero-bar {
   display: flex;

@@ -9,6 +9,8 @@ import {
   categoryColorClass,
   evaluateClientEligibility,
   renderMarkdownLite,
+  WHATSAPP_CHANNEL_URL,
+  buildJobWhatsAppPost,
 } from './ui.js';
 
 export function renderJobCard(job, { savedIds, profile }) {
@@ -234,6 +236,22 @@ export function renderDashboard(data, state) {
              : ''}`
         : `<div class="surface-panel empty-state"><p>No active open notices cached yet. Click <strong>Sync Now</strong> to pull live government portals.</p></div>`
       }
+    </section>
+
+    <section class="section-block">
+      <div class="wa-banner">
+        <div class="wa-banner-copy">
+          <div class="wa-banner-icon">${icon('whatsapp')}</div>
+          <div>
+            <h3 class="wa-banner-title">Get Daily Govt Job Alerts on WhatsApp</h3>
+            <p class="wa-banner-sub">Join the official <strong>governmentjobupdates</strong> channel for free daily Central, State PSC, PSU openings &amp; exam-wise Current Affairs.</p>
+          </div>
+        </div>
+        <div class="wa-banner-actions">
+          <button class="btn-secondary" data-action="copy-daily-wa">${icon('copy')} Copy Today's Post</button>
+          <a class="btn-wa" href="${escapeHtml(WHATSAPP_CHANNEL_URL)}" target="_blank" rel="noopener noreferrer">${icon('whatsapp')} Join WhatsApp Channel ${icon('external')}</a>
+        </div>
+      </div>
     </section>
 
     <section class="section-block">
@@ -665,6 +683,17 @@ export function renderDetailDrawer(job, { savedIds, profile }) {
           <button class="btn-secondary" data-action="ask-about-job" data-id="${escapeHtml(job.id)}">${icon('sparkles')} Ask AI About This Job</button>
         </div>
       </div>
+
+      <div class="detail-section share-box">
+        <h4>Share &amp; WhatsApp Channel Alerts</h4>
+        <p class="muted" style="margin:0 0 10px; font-size:12.5px;">Share a link directly to this page so candidates can review eligibility, PDF &amp; Apply Now.</p>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <a class="btn-wa" href="https://wa.me/?text=${encodeURIComponent(buildJobWhatsAppPost(job))}" target="_blank" rel="noopener noreferrer">${icon('whatsapp')} Share on WhatsApp</a>
+          <button class="btn-secondary" data-action="copy-wa-post" data-id="${escapeHtml(job.id)}">${icon('copy')} Copy Channel Post</button>
+          <button class="btn-secondary" data-action="copy-job-link" data-id="${escapeHtml(job.id)}">${icon('copy')} Copy Link</button>
+        </div>
+        <a class="wa-inline-link" href="${escapeHtml(WHATSAPP_CHANNEL_URL)}" target="_blank" rel="noopener noreferrer">${icon('whatsapp')} Join our free WhatsApp Channel for daily updates →</a>
+      </div>
     </div>
 
     <div class="detail-sticky-footer">
@@ -708,7 +737,11 @@ export function renderCurrentAffairs(data, state) {
         <h1 class="page-title">Daily Current Affairs</h1>
         <p class="page-subtitle">Exam-focused news pulled live from PIB India, DD News, The Hindu (National, International, Economy, Science) &amp; BBC World.</p>
       </div>
-      <button class="btn-primary" data-action="sync-ca">${icon('refresh')} Refresh News</button>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <button class="btn-secondary" data-action="copy-ca-wa">${icon('copy')} Copy Digest</button>
+        <a class="btn-wa" href="${escapeHtml(WHATSAPP_CHANNEL_URL)}" target="_blank" rel="noopener noreferrer">${icon('whatsapp')} Join Channel</a>
+        <button class="btn-primary" data-action="sync-ca">${icon('refresh')} Refresh News</button>
+      </div>
     </div>
 
     <div class="ca-hero-bar">

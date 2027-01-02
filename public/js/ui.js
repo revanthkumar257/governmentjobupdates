@@ -1,3 +1,94 @@
+export const SITE_URL = 'https://governmentjobupdates.vercel.app';
+export const WHATSAPP_CHANNEL_URL = 'https://whatsapp.com/channel/0029VbEjDqlEquiUbxj8Cs3w';
+
+export function buildJobShareUrl(jobId) {
+  return `${SITE_URL}/?job=${encodeURIComponent(jobId)}`;
+}
+
+export function buildJobWhatsAppPost(job) {
+  const link = buildJobShareUrl(job.id);
+  const vac = job.vacancies ? formatNumber(job.vacancies) : 'Check official notice';
+  const lastDate = job.is_date_verified ? formatDateShort(job.application_end_date) : 'Verify in official PDF';
+  const pubDate = job.notification_date ? formatDateShort(job.notification_date) : 'Latest release';
+  return [
+    `*NEW GOVT JOB ALERT*`,
+    ``,
+    `*${job.title}*`,
+    `Org: ${job.organization} (${job.org_short})`,
+    `State: ${job.state} | Sector: ${job.category}`,
+    `Vacancies: ${vac}`,
+    `Qualification: ${job.qualification_summary || 'See full details'}`,
+    `Published: ${pubDate}`,
+    `Last Date: ${lastDate}`,
+    ``,
+    `View full details, PDF & Apply Now:`,
+    `${link}`,
+    ``,
+    `Join our free WhatsApp Channel for daily alerts:`,
+    `${WHATSAPP_CHANNEL_URL}`,
+  ].join('\n');
+}
+
+export function buildDailyJobsWhatsAppPost(dashboard) {
+  const topJobs = (dashboard?.today_jobs || []).slice(0, 5);
+  const lines = [
+    `*DAILY GOVT JOB UPDATES* — ${formatDateShort(dashboard?.today)}`,
+    `${formatNumber(dashboard?.metrics?.active_notices || 0)} Active Notices across Central, State PSCs & PSUs`,
+    ``,
+  ];
+  topJobs.forEach((j, idx) => {
+    const dl = j.is_date_verified ? formatDateShort(j.application_end_date) : 'See notice';
+    lines.push(`${idx + 1}. *${j.org_short}: ${j.title}*`);
+    lines.push(`   Last Date: ${dl} | Details & Apply: ${buildJobShareUrl(j.id)}`);
+    lines.push('');
+  });
+  lines.push(`Browse all open jobs & Daily Current Affairs:`);
+  lines.push(`${SITE_URL}/`);
+  lines.push('');
+  lines.push(`Join our WhatsApp Channel:`);
+  lines.push(`${WHATSAPP_CHANNEL_URL}`);
+  return lines.join('\n');
+}
+
+export function buildCurrentAffairsWhatsAppPost(items = [], today = '') {
+  const picks = (items || []).slice(0, 5);
+  const lines = [
+    `*DAILY CURRENT AFFAIRS DIGEST*${today ? ` — ${formatDateShort(today)}` : ''}`,
+    `India & World updates for UPSC, SSC CGL, Banking, RRB & State PSCs`,
+    ``,
+  ];
+  picks.forEach((a, idx) => {
+    lines.push(`${idx + 1}. [${a.scope} • ${a.topic}] *${a.title}*`);
+  });
+  lines.push('');
+  lines.push(`Read full summaries, exam tips & bookmarked notes:`);
+  lines.push(`${SITE_URL}/#/current-affairs`);
+  lines.push('');
+  lines.push(`Join our WhatsApp Channel:`);
+  lines.push(`${WHATSAPP_CHANNEL_URL}`);
+  return lines.join('\n');
+}
+
+export async function copyToClipboard(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand('copy');
+  ta.remove();
+  return ok;
+}
+
 export function escapeHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
