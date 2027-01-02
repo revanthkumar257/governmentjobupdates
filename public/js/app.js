@@ -264,16 +264,22 @@ function closeProfileModal() {
 }
 
 async function handleRunSync() {
-  showToast('Checking official Central, PSU & State portals…');
+  showToast('Checking for latest updates…');
   try {
     const res = await api.triggerSync();
-    if (res.skipped) showToast('A sync is already running.');
-    else if (res.sources_live === 0) showToast(`Checked ${res.sources_checked} portals: none reachable from this network.`);
-    else showToast(`Sync complete: ${res.sources_live}/${res.sources_checked} live, +${res.new_jobs_added} new job(s).`);
+    if (res.static_refreshed) {
+      showToast(`Latest data loaded (${res.active_notices} active notices). Auto-syncs daily at 6:00 AM IST.`);
+    } else if (res.skipped) {
+      showToast('A sync is already running.');
+    } else if (res.sources_live === 0) {
+      showToast(`Checked ${res.sources_checked} portals: none reachable from this network.`);
+    } else {
+      showToast(`Sync complete: ${res.sources_live}/${res.sources_checked} live, +${res.new_jobs_added} new job(s).`);
+    }
     state.facets = null;
     await renderCurrentRoute();
   } catch (err) {
-    showToast(`Sync failed: ${err.message}`);
+    showToast(`Sync unavailable: ${err.message}`);
   }
 }
 
@@ -528,10 +534,14 @@ function wireEvents() {
     const action = actionEl.dataset.action;
 
     if (action === 'sync-ca') {
-      showToast('Refreshing India & World Current Affairs feeds…');
+      showToast('Checking for latest India & World headlines…');
       try {
         const res = await api.syncCurrentAffairs();
-        showToast(`News updated: ${res.feeds_live}/${res.feeds_checked} feeds live, +${res.added} new article(s).`);
+        if (res.static_refreshed) {
+          showToast(`Latest news loaded (${res.total} headlines). Auto-updates daily at 6:00 AM IST.`);
+        } else {
+          showToast(`News updated: ${res.feeds_live}/${res.feeds_checked} feeds live, +${res.added} new article(s).`);
+        }
         renderCurrentRoute();
       } catch (err) { showToast(err.message); }
       return;
