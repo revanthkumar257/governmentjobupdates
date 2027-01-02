@@ -129,7 +129,16 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
 
 .brand-crest {
   display: inline-flex;
-  filter: drop-shadow(0 2px 6px rgba(11, 25, 44, 0.16));
+  filter: drop-shadow(0 2px 6px rgba(11, 25, 44, 0.2));
+  flex-shrink: 0;
+}
+
+.brand-logo-img {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  object-fit: cover;
+  display: block;
 }
 
 .brand-copy {
