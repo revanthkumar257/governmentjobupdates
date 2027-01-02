@@ -105,7 +105,7 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
   max-width: 1320px;
   margin: 0 auto;
   padding: 0 24px;
-  height: 68px;
+  height: 76px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -123,40 +123,47 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-shrink: 0;
 }
 
 .brand-crest {
   display: inline-flex;
-  filter: drop-shadow(0 2px 6px rgba(11, 25, 44, 0.2));
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1.5px solid rgba(212, 160, 23, 0.45);
+  box-shadow: 0 4px 14px -3px rgba(11, 25, 44, 0.28);
   flex-shrink: 0;
+  background: #0b3a4a;
 }
 
 .brand-logo-img {
-  width: 38px;
-  height: 38px;
-  border-radius: 9px;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   display: block;
+  transform: scale(1.78) translateY(6.5%);
+  transform-origin: 50% 50%;
 }
 
 .brand-copy {
   display: flex;
   flex-direction: column;
-  line-height: 1.1;
+  line-height: 1.12;
 }
 
 .brand-name {
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 15.5px;
+  font-size: 17px;
   letter-spacing: -0.025em;
   color: var(--text);
 }
 
 .brand-tag {
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -205,7 +212,7 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
   position: absolute;
   left: 11px;
   right: 11px;
-  bottom: -14px;
+  bottom: -18px;
   height: 2px;
   background: var(--gold-bright);
   border-radius: 2px;
@@ -1568,24 +1575,156 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
 .ca-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 20px;
 }
 
 .ca-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  padding: 20px;
+  padding: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 11px;
   box-shadow: var(--shadow-xs);
-  transition: transform 0.14s ease, border-color 0.14s ease;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .ca-card:hover {
   transform: translateY(-2px);
   border-color: var(--gold-bright);
+  box-shadow: var(--shadow-md);
+}
+
+.ca-cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: linear-gradient(135deg, #0b192c 0%, #154c66 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ca-cover.topic-polity { background: linear-gradient(135deg, #102a43 0%, #1f4f6f 55%, #0e7490 100%); }
+.ca-cover.topic-economy { background: linear-gradient(135deg, #064e3b 0%, #0f766e 58%, #155e75 100%); }
+.ca-cover.topic-intl { background: linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #0369a1 100%); }
+.ca-cover.topic-science { background: linear-gradient(135deg, #0c2340 0%, #0369a1 58%, #0d9488 100%); }
+.ca-cover.topic-defence { background: linear-gradient(135deg, #1f2937 0%, #374151 55%, #78350f 100%); }
+.ca-cover.topic-env { background: linear-gradient(135deg, #14532d 0%, #047857 60%, #0f766e 100%); }
+.ca-cover.topic-sports { background: linear-gradient(135deg, #7c2d12 0%, #b45309 58%, #0f172a 100%); }
+.ca-cover.topic-national { background: linear-gradient(135deg, #0b192c 0%, #164e63 58%, #0e7490 100%); }
+
+.ca-cover-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: rgba(255, 255, 255, 0.9);
+  text-align: center;
+  padding: 16px;
+}
+
+.ca-cover-fallback-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
+}
+
+.ca-cover-fallback-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.ca-cover-fallback-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.ca-cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.35s ease;
+}
+
+.ca-card:hover .ca-cover-img {
+  transform: scale(1.04);
+}
+
+.ca-cover-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(11, 25, 44, 0.32) 0%, transparent 45%, rgba(11, 25, 44, 0.62) 100%);
+  pointer-events: none;
+}
+
+.ca-cover-badges {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 2;
+}
+
+.ca-cover-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ca-cover-pills .pill {
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+
+.ca-cover-bookmark {
+  background: rgba(255, 255, 255, 0.92);
+  color: #0b192c;
+  border: 0;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+}
+
+.ca-cover-bookmark.saved {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.ca-cover-source {
+  position: absolute;
+  bottom: 10px;
+  left: 12px;
+  z-index: 2;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+.ca-body {
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  flex: 1;
 }
 
 .ca-title {
@@ -1636,7 +1775,7 @@ html, body {
   overflow-x: hidden;
 }
 
-@media (max-width: 1240px) {
+@media (max-width: 1280px) {
   .search-trigger-label, .search-kbd-inline { display: none; }
   .search-trigger { width: 36px; padding: 0; justify-content: center; }
 }
@@ -1656,6 +1795,10 @@ html, body {
   .card-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .ai-label { display: none; }
   .container, .masthead-inner { padding: 0 14px; }
+  .masthead-inner { height: 68px; }
+  .brand-crest { width: 44px; height: 44px; border-radius: 10px; }
+  .brand-name { font-size: 15px; }
+  .brand-tag { font-size: 9.5px; }
   .hero-headline { font-size: 29px; }
   .detail-sticky-footer { width: 100vw; }
 }

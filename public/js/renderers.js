@@ -674,6 +674,18 @@ export function renderDetailDrawer(job, { savedIds, profile }) {
   `;
 }
 
+function caTopicVisual(topic = '') {
+  const t = topic.toLowerCase();
+  if (t.includes('polity')) return { cls: 'topic-polity', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-8h6v8"/></svg>' };
+  if (t.includes('economy') || t.includes('bank')) return { cls: 'topic-economy', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>' };
+  if (t.includes('international')) return { cls: 'topic-intl', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>' };
+  if (t.includes('science') || t.includes('tech')) return { cls: 'topic-science', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.5"/><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83"/></svg>' };
+  if (t.includes('defence') || t.includes('security')) return { cls: 'topic-defence', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>' };
+  if (t.includes('env')) return { cls: 'topic-env', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>' };
+  if (t.includes('sport') || t.includes('award')) return { cls: 'topic-sports', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>' };
+  return { cls: 'topic-national', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg>' };
+}
+
 export function renderCurrentAffairs(data, state) {
   const f = state.caFilters || { exam: 'all', topic: 'all', scope: 'all', days: '7', q: '' };
   const examTabs = [
@@ -746,23 +758,37 @@ export function renderCurrentAffairs(data, state) {
       ? `<div class="ca-grid">
           ${items.map((a) => {
             const isSaved = savedCa.has(a.id);
+            const vis = caTopicVisual(a.topic);
+            const safeImg = a.image_url ? safeUrl(a.image_url) : '#';
+            const hasImg = safeImg && safeImg !== '#';
             return `
               <article class="ca-card">
-                <div class="card-eyebrow">
-                  <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
-                    <span class="pill ${a.scope === 'World' ? 'pill-gold' : 'pill-open'}">${escapeHtml(a.scope)}</span>
-                    <span class="pill pill-muted">${escapeHtml(a.topic)}</span>
+                <div class="ca-cover ${vis.cls}">
+                  <div class="ca-cover-fallback" aria-hidden="true">
+                    <div class="ca-cover-fallback-icon">${vis.svg}</div>
+                    <span class="ca-cover-fallback-label">${escapeHtml(a.topic)}</span>
                   </div>
-                  <button class="bookmark-btn ${isSaved ? 'saved' : ''}" data-action="bookmark-ca" data-id="${escapeHtml(a.id)}" title="Save for revision">${isSaved ? icon('bookmarkFilled') : icon('bookmark')}</button>
+                  ${hasImg ? `<img class="ca-cover-img" src="${escapeHtml(safeImg)}" alt="${escapeHtml(a.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+                  <div class="ca-cover-scrim"></div>
+                  <div class="ca-cover-badges">
+                    <div class="ca-cover-pills">
+                      <span class="pill ${a.scope === 'World' ? 'pill-gold' : 'pill-open'}">${escapeHtml(a.scope)}</span>
+                      <span class="pill pill-muted">${escapeHtml(a.topic)}</span>
+                    </div>
+                    <button class="bookmark-btn ca-cover-bookmark ${isSaved ? 'saved' : ''}" data-action="bookmark-ca" data-id="${escapeHtml(a.id)}" title="Save for revision" aria-label="Save for revision">${isSaved ? icon('bookmarkFilled') : icon('bookmark')}</button>
+                  </div>
+                  <span class="ca-cover-source">${escapeHtml(a.source_name)}</span>
                 </div>
-                <h3 class="ca-title">${escapeHtml(a.title)}</h3>
-                <p class="ca-summary">${escapeHtml(a.summary)}</p>
-                ${a.exam_tip ? `<div class="ca-tip">${escapeHtml(a.exam_tip)}</div>` : ''}
-                <div class="ca-footer">
-                  <div style="display:flex; flex-wrap:wrap; gap:5px; align-items:center;">
-                    <span class="muted" style="font-size:11.5px;">${escapeHtml(a.source_name)} &bull; <span class="mono">${escapeHtml(formatDateShort(a.published_date))}</span></span>
+                <div class="ca-body">
+                  <h3 class="ca-title">${escapeHtml(a.title)}</h3>
+                  <p class="ca-summary">${escapeHtml(a.summary)}</p>
+                  ${a.exam_tip ? `<div class="ca-tip">${escapeHtml(a.exam_tip)}</div>` : ''}
+                  <div class="ca-footer">
+                    <div style="display:flex; flex-wrap:wrap; gap:5px; align-items:center;">
+                      <span class="muted" style="font-size:11.5px;"><span class="mono">${escapeHtml(formatDateShort(a.published_date))}</span>${(a.exam_tags || []).length ? ` &bull; ${escapeHtml(a.exam_tags.slice(0, 2).join(', '))}` : ''}</span>
+                    </div>
+                    <a class="btn-card-details" href="${escapeHtml(safeUrl(a.article_url))}" target="_blank" rel="noopener noreferrer">Read Source ${icon('external')}</a>
                   </div>
-                  <a class="btn-card-details" href="${escapeHtml(safeUrl(a.article_url))}" target="_blank" rel="noopener noreferrer">Read Source ${icon('external')}</a>
                 </div>
               </article>
             `;

@@ -74,6 +74,36 @@ function isCleanNewsTitle(title) {
   return true;
 }
 
+function extractImageUrl(block = '') {
+  const candidates = [];
+  const mediaMatches = block.matchAll(/<media:(?:content|thumbnail)\b[^>]*\burl=["']([^"']+)["'][^>]*>/gi);
+  for (const m of mediaMatches) candidates.push(m[1]);
+  const encMatch = block.match(/<enclosure\b[^>]*\burl=["']([^"']+)["'][^>]*\btype=["']image\/[^"']+["'][^>]*>/i)
+    || block.match(/<enclosure\b[^>]*\btype=["']image\/[^"']+["'][^>]*\burl=["']([^"']+)["'][^>]*>/i);
+  if (encMatch) candidates.push(encMatch[1]);
+  const rawDesc = block.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+  const imgMatch = rawDesc.match(/<img\b[^>]*\bsrc=["']([^"']+)["']/i);
+  if (imgMatch) candidates.push(imgMatch[1]);
+
+  for (let raw of candidates) {
+    let url = String(raw || '')
+      .replace(/&amp;/g, '&')
+      .replace(/&#38;/g, '&')
+      .trim();
+    if (!/^https?:\/\//i.test(url)) continue;
+    if (/(1x1|pixel|spacer|feedburner|doubleclick|googlesyndication|gravatar|favicon)/i.test(url)) continue;
+    // Upgrade small BBC RSS thumbnails (e.g. /240/) to crisp card resolution
+    if (/ichef\.bbci\.co\.uk\/ace\/standard\/\d+\//i.test(url)) {
+      url = url.replace(/\/ace\/standard\/\d+\//i, '/ace/standard/800/');
+    }
+    if (/ichef\.bbci\.co\.uk\/news\/\d+\//i.test(url)) {
+      url = url.replace(/\/news\/\d+\//i, '/news/800/');
+    }
+    return url;
+  }
+  return null;
+}
+
 function parseNewsRss(xml, feed, today = getTodayIST()) {
   const items = [];
   const blockRegex = /<(?:item|entry)\b[^>]*>([\s\S]*?)<\/(?:item|entry)>/gi;
@@ -111,6 +141,7 @@ function parseNewsRss(xml, feed, today = getTodayIST()) {
     const topic = classifyTopic(combined, feed.defaultTopic);
     const examTags = tagExams(topic, feed.scope, combined);
     const dedupHash = crypto.createHash('sha256').update(title.toLowerCase().replace(/[^a-z0-9]+/g, '')).digest('hex');
+    const imageUrl = extractImageUrl(block);
 
     items.push({
       id: `ca-${feed.id}-${dedupHash.slice(0, 10)}`,
@@ -120,6 +151,7 @@ function parseNewsRss(xml, feed, today = getTodayIST()) {
       exam_tip: EXAM_TIPS[topic] || EXAM_TIPS['National Affairs'],
       source_name: feed.name,
       article_url: url,
+      image_url: imageUrl,
       published_date: pubDate,
       published_at: pubIso,
       scope: feed.scope,
@@ -178,6 +210,7 @@ async function syncCurrentAffairs(db) {
 module.exports = {
   CA_FEEDS,
   parseNewsRss,
+  extractImageUrl,
   syncCurrentAffairs,
   classifyTopic,
   tagExams,

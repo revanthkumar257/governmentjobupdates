@@ -93,6 +93,7 @@ function initDb(customDbPath) {
       exam_tip TEXT,
       source_name TEXT NOT NULL,
       article_url TEXT NOT NULL,
+      image_url TEXT,
       published_date TEXT NOT NULL,
       published_at TEXT NOT NULL,
       scope TEXT NOT NULL DEFAULT 'India',
@@ -121,8 +122,16 @@ function initDb(customDbPath) {
   `);
 
   migrateNullableDates(db);
+  migrateCaImageUrl(db);
   seedIfNeeded(db);
   return db;
+}
+
+function migrateCaImageUrl(db) {
+  const cols = db.prepare('PRAGMA table_info(current_affairs)').all();
+  if (!cols.some((c) => c.name === 'image_url')) {
+    db.exec('ALTER TABLE current_affairs ADD COLUMN image_url TEXT;');
+  }
 }
 
 // Safely allow NULL application_start_date / application_end_date on upgraded SQLite DBs
@@ -538,15 +547,19 @@ function insertCurrentAffair(db, item) {
   const now = new Date().toISOString();
   const res = db.prepare(`
     INSERT OR IGNORE INTO current_affairs (
-      id, dedup_hash, title, summary, exam_tip, source_name, article_url,
+      id, dedup_hash, title, summary, exam_tip, source_name, article_url, image_url,
       published_date, published_at, scope, topic, exam_tags_json, data_origin, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     item.id, item.dedup_hash, item.title, item.summary, item.exam_tip || null,
-    item.source_name, item.article_url, item.published_date, item.published_at,
+    item.source_name, item.article_url, item.image_url || null, item.published_date, item.published_at,
     item.scope || 'India', item.topic, JSON.stringify(item.exam_tags || []),
     item.data_origin || 'live_rss', now
   );
+  // Backfill image_url on existing rows when a live re-fetch finds one
+  if (res.changes === 0 && item.image_url) {
+    db.prepare('UPDATE current_affairs SET image_url = ? WHERE dedup_hash = ? AND (image_url IS NULL OR image_url = \'\')').run(item.image_url, item.dedup_hash);
+  }
   return res.changes > 0;
 }
 

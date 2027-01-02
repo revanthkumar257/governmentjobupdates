@@ -6,7 +6,7 @@ const zlib = require('node:zlib');
 const { initDb, setDb, queryJobs, getDashboardSummary, getStatesDirectory, insertCurrentAffair, getDateWiseFeed, insertJob } = require('../src/db');
 const { isValidActiveNotice, parseRealDeadline, parseHtmlNotices, parseRssItems } = require('../src/collector');
 const { extractTextFromPdfBuffer } = require('../src/pdfText');
-const { parseNewsRss, classifyTopic, tagExams } = require('../src/currentAffairs');
+const { parseNewsRss, extractImageUrl, classifyTopic, tagExams } = require('../src/currentAffairs');
 const caServerless = require('../api/current-affairs');
 const { createServer } = require('../server');
 
@@ -139,6 +139,7 @@ describe('Daily Current Affairs Engine & API', () => {
         <title>ISRO successfully launches next-generation navigation satellite NVS-03</title>
         <link>https://pib.gov.in/sample</link>
         <description>India expands NavIC constellation capabilities with indigenous cryogenic stage.</description>
+        <media:content url="https://th-i.thgim.com/public/news/sample.jpg" medium="image" />
         <pubDate>Thu, 31 Dec 2026 02:00:00 GMT</pubDate>
       </item>
     </channel></rss>`;
@@ -146,8 +147,24 @@ describe('Daily Current Affairs Engine & API', () => {
     const items = parseNewsRss(xml, feed, '2026-12-31');
     assert.equal(items.length, 1);
     assert.equal(items[0].topic, 'Science & Tech');
+    assert.equal(items[0].image_url, 'https://th-i.thgim.com/public/news/sample.jpg');
     assert.ok(items[0].exam_tags.includes('RRB'));
     assert.ok(insertCurrentAffair(db, items[0]));
+
+    assert.equal(
+      extractImageUrl('<media:thumbnail width="240" url="https://ichef.bbci.co.uk/news/240/cpsprodpb/abc.jpg" />'),
+      'https://ichef.bbci.co.uk/news/800/cpsprodpb/abc.jpg'
+    );
+    assert.equal(
+      extractImageUrl('<enclosure url="https://ddnews.gov.in/img/lead.jpg" type="image/jpeg" />'),
+      'https://ddnews.gov.in/img/lead.jpg'
+    );
+    assert.equal(
+      extractImageUrl('<description><![CDATA[<img src="https://example.gov.in/cover.png" /> Summary]]></description>'),
+      'https://example.gov.in/cover.png'
+    );
+    assert.equal(extractImageUrl('<media:content url="https://example.com/1x1-pixel.gif" />'), null);
+    assert.equal(extractImageUrl('<media:content url="javascript:alert(1)" />'), null);
   });
 
   test('serves /api/current-affairs with exam and scope filtering', async () => {
