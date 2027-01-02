@@ -59,11 +59,13 @@ export function categoryColorClass(category = '') {
 export function showToast(message) {
   const container = document.getElementById('toast-container');
   if (!container) return;
+  // Replace previous toast cleanly so messages never pile up on top of headings
+  container.innerHTML = '';
   const el = document.createElement('div');
   el.className = 'toast';
   el.textContent = message;
   container.appendChild(el);
-  setTimeout(() => el.remove(), 3400);
+  setTimeout(() => { if (el.parentNode) el.remove(); }, 3400);
 }
 
 export function renderMarkdownLite(raw) {
