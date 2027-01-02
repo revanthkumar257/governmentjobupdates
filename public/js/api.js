@@ -21,9 +21,11 @@ async function detectMode() {
   return modePromise;
 }
 
-async function getSnapshot() {
+async function getSnapshot({ fresh = false } = {}) {
+  if (fresh) staticSnapshotPromise = null;
   if (!staticSnapshotPromise) {
-    staticSnapshotPromise = fetch('./data/snapshot.json', { cache: 'no-store' }).then((r) => {
+    const bust = fresh ? `?t=${Date.now()}` : '';
+    staticSnapshotPromise = fetch(`./data/snapshot.json${bust}`, { cache: 'no-store' }).then((r) => {
       if (!r.ok) throw new Error('Unable to load job snapshot data.');
       return r.json();
     });
@@ -157,7 +159,7 @@ function localAssistantReply(snapshot, { message = '', profile = {}, jobId = nul
 
   return {
     engine: 'client_rag',
-    model: 'Smart Eligibility Engine (GitHub Pages Live Snapshot)',
+    model: 'Smart Eligibility Engine (Live Daily Snapshot)',
     detected_profile: merged,
     reply: lines.join('\n'),
     jobs: picks,
@@ -184,7 +186,12 @@ export const api = {
   },
   syncCurrentAffairs: async () => {
     if ((await detectMode()) === 'live_api') return request('/api/current-affairs/sync', { method: 'POST' });
-    throw new Error('Live news refresh requires the Node.js backend.');
+    const snap = await getSnapshot({ fresh: true });
+    return {
+      static_refreshed: true,
+      total: snap.current_affairs?.total || 0,
+      generated_ist: snap.generated_ist,
+    };
   },
   getJobs: async (params = {}) => {
     if ((await detectMode()) === 'live_api') return request(`/api/jobs${toQuery(params)}`);
@@ -228,14 +235,21 @@ export const api = {
   },
   addSource: async (payload) => {
     if ((await detectMode()) === 'live_api') return request('/api/sources', { method: 'POST', body: JSON.stringify(payload) });
-    throw new Error('Adding custom sources requires running the Node.js server (local or Render/Railway).');
+    throw new Error('Adding custom sources is available when running locally or on the live backend.');
   },
   toggleSource: async (id, enabled) => {
     if ((await detectMode()) === 'live_api') return request(`/api/sources/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ enabled }) });
-    throw new Error('Toggling sources requires running the Node.js server (local or Render/Railway).');
+    throw new Error('Toggling sources is available when running locally or on the live backend.');
   },
   triggerSync: async (sourceIds = null) => {
     if ((await detectMode()) === 'live_api') return request('/api/sync', { method: 'POST', body: JSON.stringify(sourceIds ? { sourceIds } : {}) });
-    throw new Error('GitHub Pages updates automatically every morning at 06:00 AM IST via GitHub Actions.');
+    const snap = await getSnapshot({ fresh: true });
+    return {
+      static_refreshed: true,
+      sources_checked: snap.dashboard?.metrics?.sources_total || 124,
+      sources_live: snap.dashboard?.metrics?.sources_live || 0,
+      active_notices: snap.dashboard?.metrics?.active_notices || 0,
+      generated_ist: snap.generated_ist,
+    };
   },
 };
