@@ -66,14 +66,14 @@ async function main() {
   const dashboard = getDashboardSummary(db);
   const allJobs = queryJobs(db, { sort: 'newest' }).items;
   const snapshot = {
-    mode: 'static_github_pages',
+    mode: 'static_daily_snapshot',
     generated_at: new Date().toISOString(),
     generated_ist: getNowISTString(),
     today_ist: getTodayIST(),
     dashboard: {
       ...dashboard,
-      sync: { ...getSyncState(), next_scheduled_hint: 'Daily 06:00 AM IST via GitHub Actions' },
-      assistant: { gemini_configured: false, active_engine: 'Client Smart Eligibility Engine (Static Mode)' },
+      sync: { ...getSyncState(), next_scheduled_hint: 'Auto-refreshes daily at 06:00 AM IST' },
+      assistant: { gemini_configured: false, active_engine: 'Smart Eligibility Engine (Daily Snapshot)' },
     },
     states: getStatesDirectory(db),
     facets: getFilterFacets(db),
