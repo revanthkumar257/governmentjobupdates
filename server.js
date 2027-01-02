@@ -34,8 +34,18 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
 };
 
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+};
+
 function sendJson(res, statusCode, payload) {
-  res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...CORS_HEADERS,
+  });
   res.end(JSON.stringify(payload));
 }
 
@@ -79,9 +89,15 @@ function serveStatic(res, urlPath) {
 }
 
 async function handleApi(req, res, url) {
+  const method = req.method;
+  if (method === 'OPTIONS') {
+    res.writeHead(204, CORS_HEADERS);
+    res.end();
+    return;
+  }
+
   const db = getDb();
   const pathname = url.pathname;
-  const method = req.method;
 
   try {
     if (pathname === '/api/health' && method === 'GET') {

@@ -180,8 +180,8 @@ export function renderDashboard(data, state) {
             <div class="b-stat-label">Active Notices (${metrics.verified_deadline_count} verified date)</div>
           </div>
           <div class="b-stat" data-route-go="current-affairs">
-            <div class="b-stat-num">${formatNumber(metrics.ca_today || metrics.ca_total)}</div>
-            <div class="b-stat-label">Current Affairs (${formatNumber(metrics.ca_total)} this week)</div>
+            <div class="b-stat-num" id="briefing-ca-num">${formatNumber(metrics.ca_today || metrics.ca_total)}</div>
+            <div class="b-stat-label" id="briefing-ca-label">Current Affairs (${formatNumber(metrics.ca_total)} this week)</div>
           </div>
           <div class="b-stat" data-route-go="deadlines">
             <div class="b-stat-num">${formatNumber(metrics.closing_soon_count)}</div>
@@ -189,8 +189,8 @@ export function renderDashboard(data, state) {
           </div>
         </div>
         <div class="briefing-foot">
-          <span>${escapeHtml(syncLine)}</span>
-          <span>Live official notices only &bull; expired hidden</span>
+          <span id="briefing-sync-line">${escapeHtml(syncLine)}</span>
+          <span id="briefing-live-hint"><span class="live-tag"><span class="live-dot"></span>Live</span> News (5m) &bull; Jobs (3h)</span>
         </div>
       </aside>
     </section>
@@ -700,9 +700,9 @@ export function renderCurrentAffairs(data, state) {
     </div>
 
     <div class="ca-hero-bar">
-      <div>
-        <strong>${formatNumber(data.total)} curated headlines</strong> &bull; Estimated reading time: <strong>~${data.reading_minutes || 15} min</strong>
-        ${f.exam !== 'all' ? ` &bull; Focused for <strong>${escapeHtml(f.exam)}</strong>` : ''}
+      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+        <span class="live-tag"><span class="live-dot"></span>${data.live ? 'Live' : 'Synced'}</span>
+        <span><strong>${formatNumber(data.total)} headlines</strong> &bull; ~${data.reading_minutes || 15} min read${f.exam !== 'all' ? ` &bull; <strong>${escapeHtml(f.exam)}</strong>` : ''}${data.fetched_at ? ` &bull; Updated ${escapeHtml(formatTimeAgo(data.fetched_at))}` : ''}${data.feeds_live ? ` (${data.feeds_live}/${data.feeds_checked} feeds)` : ''}</span>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="briefing-sync-btn" data-ca-scope="all" style="${f.scope === 'all' ? 'border-color:#e5b94c;color:#e5b94c;' : ''}">All</button>

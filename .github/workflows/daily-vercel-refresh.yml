@@ -1,9 +1,9 @@
-name: Daily Vercel Auto-Refresh (6 AM IST)
+name: Scheduled Vercel Auto-Refresh (Every 3 Hours)
 
 on:
   schedule:
-    # 00:30 UTC = 06:00 AM IST daily
-    - cron: "30 0 * * *"
+    # Runs every 3 hours (8 live 124-portal refreshes per day across IST morning/day/evening/night)
+    - cron: "0 */3 * * *"
   workflow_dispatch:
 
 jobs:
@@ -19,4 +19,4 @@ jobs:
             exit 1
           fi
           curl -fsS -X POST "$HOOK_URL" > /dev/null
-          echo "Triggered daily Vercel rebuild successfully!"
+          echo "Triggered scheduled Vercel rebuild successfully!"

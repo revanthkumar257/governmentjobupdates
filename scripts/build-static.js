@@ -43,17 +43,17 @@ async function main() {
   // Copy static frontend assets
   copyDir(config.PUBLIC_DIR, DIST_DIR);
 
-  // Ensure relative asset paths for GitHub Pages project subpath
+  // Ensure relative asset paths work from any subpath
   const indexPath = path.join(DIST_DIR, 'index.html');
   let html = fs.readFileSync(indexPath, 'utf8');
   html = html.replace('href="/css/styles.css"', 'href="./css/styles.css"');
   html = html.replace('src="/js/app.js"', 'src="./js/app.js"');
   fs.writeFileSync(indexPath, html, 'utf8');
 
-  // Create .nojekyll so GitHub Pages serves everything cleanly
+  // Create .nojekyll so static hosts serve assets cleanly
   fs.writeFileSync(path.join(DIST_DIR, '.nojekyll'), '', 'utf8');
 
-  // Update sitemap.xml <lastmod> to today's IST date on every daily rebuild for Google freshness
+  // Update sitemap.xml <lastmod> to today's IST date on every scheduled rebuild for Google freshness
   const sitemapPath = path.join(DIST_DIR, 'sitemap.xml');
   if (fs.existsSync(sitemapPath)) {
     const todayIso = getTodayIST();
@@ -62,18 +62,18 @@ async function main() {
     fs.writeFileSync(sitemapPath, sm, 'utf8');
   }
 
-  // Build snapshot JSON powering static GitHub Pages mode
+  // Build initial snapshot JSON (paired with live /api/current-affairs serverless updates on Vercel)
   const dashboard = getDashboardSummary(db);
   const allJobs = queryJobs(db, { sort: 'newest' }).items;
   const snapshot = {
-    mode: 'static_daily_snapshot',
+    mode: 'hybrid_live_snapshot',
     generated_at: new Date().toISOString(),
     generated_ist: getNowISTString(),
     today_ist: getTodayIST(),
     dashboard: {
       ...dashboard,
-      sync: { ...getSyncState(), next_scheduled_hint: 'Auto-refreshes daily at 06:00 AM IST' },
-      assistant: { gemini_configured: false, active_engine: 'Smart Eligibility Engine (Daily Snapshot)' },
+      sync: { ...getSyncState(), next_scheduled_hint: 'Live news (5m) • Jobs auto-sync every 3h' },
+      assistant: { gemini_configured: false, active_engine: 'Smart Eligibility Engine (Live)' },
     },
     states: getStatesDirectory(db),
     facets: getFilterFacets(db),

@@ -478,6 +478,41 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
   border-radius: 50%;
   background: var(--success);
   box-shadow: 0 0 0 4px var(--success-soft);
+  animation: gju-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes gju-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px var(--success-soft); opacity: 1; }
+  50% { box-shadow: 0 0 0 6px transparent; opacity: 0.78; }
+}
+
+.live-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: rgba(52, 211, 153, 0.16);
+  color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.38);
+  vertical-align: middle;
+}
+
+.live-tag .live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+  animation: gju-pulse-dot 1.8s ease-in-out infinite;
+}
+
+@keyframes gju-pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
 }
 
 .hero-headline {

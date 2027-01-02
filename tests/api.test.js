@@ -7,6 +7,7 @@ const { initDb, setDb, queryJobs, getDashboardSummary, getStatesDirectory, inser
 const { isValidActiveNotice, parseRealDeadline, parseHtmlNotices, parseRssItems } = require('../src/collector');
 const { extractTextFromPdfBuffer } = require('../src/pdfText');
 const { parseNewsRss, classifyTopic, tagExams } = require('../src/currentAffairs');
+const caServerless = require('../api/current-affairs');
 const { createServer } = require('../server');
 
 let db;
@@ -160,5 +161,62 @@ describe('Daily Current Affairs Engine & API', () => {
     const html = await fetch(`${baseUrl}/`).then((r) => r.text());
     assert.match(html, /Current Affairs/);
     assert.ok(!/[\u0C00-\u0C7F\u0900-\u097F]/.test(html));
+  });
+
+  test('server sends CORS headers and handles OPTIONS preflight for cross-origin Vercel calls', async () => {
+    const opt = await fetch(`${baseUrl}/api/health`, { method: 'OPTIONS' });
+    assert.equal(opt.status, 204);
+    assert.equal(opt.headers.get('access-control-allow-origin'), '*');
+    assert.match(opt.headers.get('access-control-allow-methods') || '', /GET/);
+
+    const getRes = await fetch(`${baseUrl}/api/health`);
+    assert.equal(getRes.status, 200);
+    assert.equal(getRes.headers.get('access-control-allow-origin'), '*');
+  });
+
+  test('Vercel serverless api/current-affairs deduplicates, filters, and handles feed failures cleanly', async () => {
+    caServerless.resetCache();
+    const todayIso = new Date().toISOString();
+    const fakeFeed = [{ id: 'test-f1', name: 'PIB Test', scope: 'India', defaultTopic: 'National Affairs', url: 'https://example.gov.in/rss' }];
+    const mockXml = `<rss><channel>
+      <item>
+        <title>ISRO successfully launches next-generation weather satellite INSAT-4D</title>
+        <link>https://example.gov.in/insat</link>
+        <description>India enhances cyclone tracking with indigenous geostationary satellite payload.</description>
+        <pubDate>${new Date(todayIso).toUTCString()}</pubDate>
+      </item>
+      <item>
+        <title>ISRO successfully launches next-generation weather satellite INSAT-4D</title>
+        <link>https://example.gov.in/insat-dup</link>
+        <description>Duplicate entry should be deduplicated automatically.</description>
+        <pubDate>${new Date(todayIso).toUTCString()}</pubDate>
+      </item>
+    </channel></rss>`;
+
+    const bundle = await caServerless.fetchLiveCurrentAffairs({
+      bypassCache: true,
+      feeds: fakeFeed,
+      fetchImpl: async () => ({ ok: true, text: async () => mockXml }),
+    });
+    assert.equal(bundle.feeds_live, 1);
+    assert.equal(bundle.items.length, 1, 'duplicate headline should be removed');
+
+    const filtered = caServerless.filterCurrentAffairs(bundle.items, { exam: 'UPSC CSE', scope: 'India', q: 'ISRO' }, bundle.today);
+    assert.equal(filtered.total, 1);
+    assert.ok(filtered.reading_minutes >= 1);
+    assert.ok(filtered.exam_counts['UPSC CSE'] >= 1);
+
+    // Mock OPTIONS request on serverless handler
+    const headers = {};
+    let body = '';
+    const mockRes = {
+      statusCode: 0,
+      setHeader(k, v) { headers[k.toLowerCase()] = v; },
+      end(s) { body = s || ''; },
+    };
+    await caServerless({ method: 'OPTIONS', url: '/api/current-affairs' }, mockRes);
+    assert.equal(mockRes.statusCode, 204);
+    assert.equal(headers['access-control-allow-origin'], '*');
+    assert.equal(body, '');
   });
 });

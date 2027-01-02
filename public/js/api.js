@@ -2,6 +2,7 @@ import { evaluateClientEligibility } from './ui.js';
 
 let staticSnapshotPromise = null;
 let modePromise = null;
+const RENDER_BACKEND_URL = 'https://governmentjobupdates.onrender.com';
 
 async function detectMode() {
   if (!modePromise) {
@@ -13,12 +14,24 @@ async function detectMode() {
           if (data && data.status === 'ok') return 'live_api';
         }
       } catch {
-        // Fallback to static snapshot (GitHub Pages)
+        // Hybrid live mode on Vercel (live serverless news + auto-refreshed snapshot)
       }
-      return 'static';
+      return 'vercel_live';
     })();
   }
   return modePromise;
+}
+
+async function fetchJsonWithTimeout(url, timeoutMs = 8000, options = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal, cache: 'no-store', ...options });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function getSnapshot({ fresh = false } = {}) {
@@ -159,33 +172,67 @@ function localAssistantReply(snapshot, { message = '', profile = {}, jobId = nul
 
   return {
     engine: 'client_rag',
-    model: 'Smart Eligibility Engine (Live Daily Snapshot)',
+    model: 'Smart Eligibility Engine (Live)',
     detected_profile: merged,
     reply: lines.join('\n'),
     jobs: picks,
   };
 }
 
+function filterCaLocally(ca, params = {}) {
+  let items = (ca.items || []).slice();
+  if (params.exam && params.exam !== 'all') items = items.filter((a) => (a.exam_tags || []).includes(params.exam));
+  if (params.topic && params.topic !== 'all') items = items.filter((a) => a.topic === params.topic);
+  if (params.scope && params.scope !== 'all') items = items.filter((a) => a.scope === params.scope);
+  if (params.q) {
+    const q = params.q.toLowerCase();
+    items = items.filter((a) => `${a.title} ${a.summary} ${a.topic} ${a.source_name}`.toLowerCase().includes(q));
+  }
+  return { ...ca, total: items.length, items };
+}
+
 export const api = {
+  getMode: () => detectMode(),
   getDashboard: async () => (await detectMode()) === 'live_api' ? request('/api/dashboard') : (await getSnapshot()).dashboard,
   getStates: async () => (await detectMode()) === 'live_api' ? request('/api/states') : { states: (await getSnapshot()).states },
   getFacets: async () => (await detectMode()) === 'live_api' ? request('/api/jobs/facets') : (await getSnapshot()).facets,
-  getCurrentAffairs: async (params = {}) => {
-    if ((await detectMode()) === 'live_api') return request(`/api/current-affairs${toQuery(params)}`);
-    const snap = await getSnapshot();
-    const ca = snap.current_affairs || { items: [], topic_counts: {}, exam_counts: {}, reading_minutes: 0, total: 0, today: snap.today_ist };
-    let items = (ca.items || []).slice();
-    if (params.exam && params.exam !== 'all') items = items.filter((a) => (a.exam_tags || []).includes(params.exam));
-    if (params.topic && params.topic !== 'all') items = items.filter((a) => a.topic === params.topic);
-    if (params.scope && params.scope !== 'all') items = items.filter((a) => a.scope === params.scope);
-    if (params.q) {
-      const q = params.q.toLowerCase();
-      items = items.filter((a) => `${a.title} ${a.summary} ${a.topic} ${a.source_name}`.toLowerCase().includes(q));
+  getCurrentAffairs: async (params = {}, { fresh = false } = {}) => {
+    const mode = await detectMode();
+    if (mode === 'live_api') return request(`/api/current-affairs${toQuery(params)}`);
+
+    // Hybrid Vercel Live Mode: hit live serverless RSS endpoint directly (refreshes every 5 min)
+    try {
+      const liveParams = fresh ? { ...params, fresh: 1 } : params;
+      const data = await fetchJsonWithTimeout(`/api/current-affairs${toQuery(liveParams)}`, 9500);
+      if (data && Array.isArray(data.items)) return data;
+    } catch {
+      // Fall back silently to latest snapshot if serverless endpoint is unavailable
     }
-    return { ...ca, total: items.length, items };
+
+    const snap = await getSnapshot({ fresh });
+    const ca = snap.current_affairs || { items: [], topic_counts: {}, exam_counts: {}, reading_minutes: 0, total: 0, today: snap.today_ist };
+    return { ...filterCaLocally(ca, params), live: false, fetched_at: snap.generated_at };
   },
   syncCurrentAffairs: async () => {
     if ((await detectMode()) === 'live_api') return request('/api/current-affairs/sync', { method: 'POST' });
+
+    // Force a real-time RSS fetch on Vercel right now
+    try {
+      const data = await fetchJsonWithTimeout('/api/current-affairs?fresh=1', 10000);
+      if (data && data.live) {
+        return {
+          live_refreshed: true,
+          feeds_live: data.feeds_live,
+          feeds_checked: data.feeds_checked,
+          total: data.total,
+          today_count: data.today_count,
+          fetched_at: data.fetched_at,
+        };
+      }
+    } catch {
+      // Fallback to cache-busted snapshot reload
+    }
+
     const snap = await getSnapshot({ fresh: true });
     return {
       static_refreshed: true,
@@ -203,7 +250,12 @@ export const api = {
     const snap = await getSnapshot();
     const filtered = filterJobsLocally(snap.jobs, { ...params, sort: 'newest' }, snap.today_ist).items;
     const map = new Map();
+    const undated = [];
     for (const j of filtered) {
+      if (!j.notification_date) {
+        undated.push(j);
+        continue;
+      }
       if (!map.has(j.notification_date)) {
         map.set(j.notification_date, {
           date: j.notification_date,
@@ -216,7 +268,17 @@ export const api = {
       g.vacancies += j.vacancies || 0;
       g.jobs.push(j);
     }
-    return { today: snap.today_ist, total_jobs: filtered.length, groups: Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date)) };
+    const groups = Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
+    if (undated.length) {
+      groups.push({
+        date: 'undated',
+        label: 'Active Notices (Date Not Listed on Page)',
+        count: undated.length,
+        vacancies: undated.reduce((a, j) => a + (j.vacancies || 0), 0),
+        jobs: undated,
+      });
+    }
+    return { today: snap.today_ist, total_jobs: filtered.length, groups };
   },
   getJobById: async (id) => {
     if ((await detectMode()) === 'live_api') return request(`/api/jobs/${encodeURIComponent(id)}`);
@@ -243,12 +305,24 @@ export const api = {
   },
   triggerSync: async (sourceIds = null) => {
     if ((await detectMode()) === 'live_api') return request('/api/sync', { method: 'POST', body: JSON.stringify(sourceIds ? { sourceIds } : {}) });
-    const snap = await getSnapshot({ fresh: true });
+
+    // Refresh snapshot + live RSS Current Affairs in parallel; check Render quickly if awake
+    const [snap, caLive, renderHealth] = await Promise.all([
+      getSnapshot({ fresh: true }),
+      fetchJsonWithTimeout('/api/current-affairs?fresh=1', 9000).catch(() => null),
+      fetchJsonWithTimeout(`${RENDER_BACKEND_URL}/api/dashboard`, 2500).catch(() => null),
+    ]);
+
     return {
       static_refreshed: true,
-      sources_checked: snap.dashboard?.metrics?.sources_total || 124,
-      sources_live: snap.dashboard?.metrics?.sources_live || 0,
-      active_notices: snap.dashboard?.metrics?.active_notices || 0,
+      live_ca_refreshed: Boolean(caLive && caLive.live),
+      ca_live_feeds: caLive?.feeds_live ?? 0,
+      ca_total: caLive?.total ?? snap.current_affairs?.total ?? 0,
+      ca_today_count: caLive?.today_count ?? snap.dashboard?.metrics?.ca_today ?? 0,
+      sources_checked: renderHealth?.metrics?.sources_total ?? snap.dashboard?.metrics?.sources_total ?? 124,
+      sources_live: renderHealth?.metrics?.sources_live ?? snap.dashboard?.metrics?.sources_live ?? 0,
+      active_notices: renderHealth?.metrics?.active_notices ?? snap.dashboard?.metrics?.active_notices ?? 0,
+      render_live: Boolean(renderHealth && renderHealth.metrics),
       generated_ist: snap.generated_ist,
     };
   },

@@ -118,6 +118,10 @@ async function renderCurrentRoute() {
       state.dashboard = await api.getDashboard();
       updateBadges();
       root.innerHTML = renderDashboard(state.dashboard, state);
+      // Silently fetch live Current Affairs count so the Overview card updates dynamically
+      api.getMode().then((mode) => {
+        if (mode !== 'live_api') refreshLiveBriefingCounter();
+      }).catch(() => {});
     } else if (state.route === 'by-date') {
       // Independent Daily Feed — does NOT inherit All Jobs filters!
       const data = await api.getJobsByDate({ days: 30 });
@@ -263,12 +267,33 @@ function closeProfileModal() {
   document.getElementById('profile-modal-overlay').classList.add('hidden');
 }
 
+async function refreshLiveBriefingCounter() {
+  try {
+    const liveCa = await api.getCurrentAffairs({ days: 7 });
+    if (!liveCa || !liveCa.live) return;
+    const numEl = document.getElementById('briefing-ca-num');
+    const lblEl = document.getElementById('briefing-ca-label');
+    const hintEl = document.getElementById('briefing-live-hint');
+    if (numEl) numEl.textContent = String(liveCa.today_count || liveCa.total || 0);
+    if (lblEl) lblEl.textContent = `Current Affairs (${liveCa.week_count || liveCa.total || 0} this week)`;
+    if (hintEl) hintEl.innerHTML = `<span class="live-tag"><span class="live-dot"></span>Live</span> News ${liveCa.feeds_live}/${liveCa.feeds_checked} feeds &bull; Jobs (3h)`;
+  } catch {
+    // Keep snapshot value quietly on failure
+  }
+}
+
 async function handleRunSync() {
-  showToast('Checking for latest updates…');
+  showToast('Checking live news feeds & latest official vacancies…');
   try {
     const res = await api.triggerSync();
     if (res.static_refreshed) {
-      showToast(`Latest data loaded (${res.active_notices} active notices). Auto-syncs daily at 6:00 AM IST.`);
+      const caPart = res.live_ca_refreshed
+        ? `Live news updated (${res.ca_live_feeds} feeds, ${res.ca_total} headlines)`
+        : 'News loaded';
+      const jobPart = res.render_live
+        ? `${res.active_notices} live notices`
+        : `${res.active_notices} active notices (auto-syncs every 3h)`;
+      showToast(`${caPart} • ${jobPart}.`);
     } else if (res.skipped) {
       showToast('A sync is already running.');
     } else if (res.sources_live === 0) {
@@ -534,11 +559,13 @@ function wireEvents() {
     const action = actionEl.dataset.action;
 
     if (action === 'sync-ca') {
-      showToast('Checking for latest India & World headlines…');
+      showToast('Fetching live India & World headlines…');
       try {
         const res = await api.syncCurrentAffairs();
-        if (res.static_refreshed) {
-          showToast(`Latest news loaded (${res.total} headlines). Auto-updates daily at 6:00 AM IST.`);
+        if (res.live_refreshed) {
+          showToast(`Live news refreshed: ${res.feeds_live}/${res.feeds_checked} feeds active (${res.total} headlines).`);
+        } else if (res.static_refreshed) {
+          showToast(`Latest headlines loaded (${res.total} articles). Auto-updates every 5 min.`);
         } else {
           showToast(`News updated: ${res.feeds_live}/${res.feeds_checked} feeds live, +${res.added} new article(s).`);
         }
@@ -606,12 +633,28 @@ function wireEvents() {
   });
 }
 
+function startLiveAutoRefresh() {
+  // Keep Current Affairs and Overview counters fresh every 5 minutes while tab is visible
+  setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    if (document.activeElement?.id === 'ca-search-input') return;
+    if (state.route === 'current-affairs') {
+      renderCurrentRoute();
+    } else if (state.route === 'dashboard') {
+      api.getMode().then((mode) => {
+        if (mode !== 'live_api') refreshLiveBriefingCounter();
+      }).catch(() => {});
+    }
+  }, 5 * 60 * 1000);
+}
+
 function init() {
   applyTheme(loadJson(STORAGE_THEME, 'light'));
   wireEvents();
   const initialHash = window.location.hash.replace(/^#\/?/, '');
   if (['dashboard', 'by-date', 'jobs', 'current-affairs', 'states', 'deadlines', 'saved', 'sources'].includes(initialHash)) state.route = initialHash;
   renderCurrentRoute();
+  startLiveAutoRefresh();
 }
 
 init();
