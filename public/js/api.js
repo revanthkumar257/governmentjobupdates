@@ -118,8 +118,15 @@ function filterJobsLocally(jobs, params = {}, today) {
   return { total, items: list, today };
 }
 
+function formatJobDeadline(j) {
+  if (!j.is_date_verified || j.days_to_deadline === null || j.days_to_deadline === undefined) return 'See official PDF';
+  if (!j.is_open) return 'Closed';
+  if (j.days_to_deadline === 0) return 'Closes today';
+  return `${j.days_to_deadline}d left`;
+}
+
 function localAssistantReply(snapshot, { message = '', profile = {}, jobId = null }) {
-  const lower = message.toLowerCase();
+  const lower = String(message || '').toLowerCase().trim();
   const merged = { ...profile };
   const ageMatch = message.match(/(?:\bi\s*am\s+|\bi'?m\s+|\bage\s*(?:is|:)?\s*)(\d{2})\b/i);
   if (ageMatch) merged.age = Number(ageMatch[1]);
@@ -132,43 +139,125 @@ function localAssistantReply(snapshot, { message = '', profile = {}, jobId = nul
   else if (/\bgraduate|degree\b/i.test(message)) merged.qualification = 'Any Graduate';
 
   const jobs = snapshot.jobs || [];
-  let picks;
+  const sources = snapshot.sources || [];
+  const stopWords = new Set([
+    'the', 'for', 'and', 'with', 'show', 'jobs', 'job', 'what', 'which', 'are', 'that', 'this',
+    'from', 'govt', 'government', 'recent', 'latest', 'new', 'open', 'opening', 'openings',
+    'vacancies', 'vacancy', 'notifications', 'notification', 'recruitment', 'tell', 'about',
+    'find', 'list', 'give', 'please', 'any', 'have', 'has', 'current', 'active', 'today',
+  ]);
+  const tokens = lower
+    .split(/[^a-z0-9.+]+/)
+    .filter((t) => t.length >= 2 && !stopWords.has(t));
+
+  const wantsToday = /\b(today|released today|new today)\b/.test(lower);
+  const wantsClosing = /\b(closing|deadline|last date|urgent|this week)\b/.test(lower);
+  const wantsRailway = /\b(railway|railways|rrc|rrb|ser|scr|dfccil|loco|ntpc|alp|apprentice)\b/.test(lower);
+  const wantsPsu = /\b(psu|ongc|ntpc|isro|hal|drdo|bhel|iocl|gail|sail|pgcil|bel|cil|barc)\b/.test(lower);
+  const wantsBank = /\b(bank|banking|sbi|ibps|rbi|nabard|sebi|sidbi|lic)\b/.test(lower);
+  const wantsDefence = /\b(defence|defense|army|navy|air\s*force|afcat|police|bsf|crpf|cisf|itbp)\b/.test(lower);
+  const isSpecificQuery = tokens.length > 0 && !wantsToday && !wantsClosing;
+
+  let picks = [];
+  let lines = [];
+
   if (jobId) {
     const found = jobs.find((j) => j.id === jobId);
     picks = found ? [{ ...found, evaluation: evaluateClientEligibility(found, merged) }] : [];
+    if (picks[0]) {
+      const p = picks[0];
+      lines = [
+        `**${p.title}** — *${p.organization}*`,
+        `- **Vacancies:** ${p.vacancies ? p.vacancies.toLocaleString('en-IN') : 'See official PDF'} | **Last Date:** ${p.is_date_verified ? p.application_end_date : 'Verify in official PDF'}`,
+        `- **Qualification:** ${p.qualification_summary || 'See official PDF'}`,
+        `- **Age Limit:** ${p.min_age ?? '—'}–${p.max_age ?? '—'} yrs (+ applicable category relaxation)`,
+        `- **Selection:** ${(p.selection_process || []).join(' → ') || 'See official PDF'}`,
+      ];
+    } else {
+      lines = ['Could not find that notification in the current snapshot.'];
+    }
   } else {
-    const tokens = lower.split(/[^a-z0-9.+]+/).filter((t) => t.length >= 2 && !['the', 'for', 'and', 'with', 'show', 'jobs', 'job', 'what', 'which', 'are', 'that', 'this', 'from', 'govt'].includes(t));
-    picks = jobs
-      .map((j) => {
-        const hay = `${j.title} ${j.org_short} ${j.organization} ${j.category} ${j.state} ${j.qualification_summary}`.toLowerCase();
-        let score = j.is_open ? 10 : -20;
-        for (const t of tokens) if (hay.includes(t)) score += 8;
-        if (/\btoday|latest|new\b/.test(lower) && j.is_new_today) score += 25;
-        if (/\bclosing|deadline|urgent|week\b/.test(lower) && j.is_closing_soon) score += 25;
-        if (/\bpsu|ongc|ntpc|isro|hal|drdo\b/.test(lower) && j.category === 'PSUs & Engineering') score += 25;
-        const ev = evaluateClientEligibility(j, merged);
-        if (ev.status === 'eligible') score += 18;
-        return { ...j, evaluation: ev, _score: score };
-      })
-      .sort((a, b) => b._score - a._score)
-      .slice(0, 6);
-  }
+    const scored = jobs.map((j) => {
+      const hay = `${j.title} ${j.org_short} ${j.organization} ${j.category} ${j.department || ''} ${j.state} ${j.qualification_summary}`.toLowerCase();
+      let matchScore = 0;
+      let tokenHits = 0;
+      for (const t of tokens) {
+        if (hay.includes(t)) {
+          matchScore += j.org_short.toLowerCase() === t ? 30 : 12;
+          tokenHits += 1;
+        }
+      }
+      const phrase = tokens.join(' ');
+      if (tokens.length >= 2 && hay.includes(phrase)) matchScore += 60;
+      if (wantsRailway && j.category === 'Railways') matchScore += 20;
+      if (wantsPsu && j.category === 'PSUs & Engineering') matchScore += 20;
+      if (wantsBank && j.category === 'Banking') matchScore += 20;
+      if (wantsDefence && j.category === 'Defence & Police') matchScore += 20;
+      if (wantsToday && j.is_new_today) matchScore += 25;
+      if (wantsClosing && j.is_closing_soon && j.is_date_verified) matchScore += 25;
+      const ev = evaluateClientEligibility(j, merged);
+      return { ...j, evaluation: ev, _matchScore: matchScore, _tokenHits: tokenHits };
+    });
 
-  const lines = jobId && picks[0]
-    ? [
-        `**${picks[0].title}** — *${picks[0].organization}*`,
-        `- **Vacancies:** ${picks[0].vacancies ?? 'See PDF'} | **Last Date:** ${picks[0].application_end_date}`,
-        `- **Qualification:** ${picks[0].qualification_summary}`,
-        `- **Age Limit:** ${picks[0].min_age}–${picks[0].max_age} yrs (+ applicable category relaxation)`,
-        `- **Selection:** ${(picks[0].selection_process || []).join(' → ')}`,
-      ]
-    : [
+    const strongMatches = isSpecificQuery
+      ? scored.filter((j) => (tokens.length >= 2 ? j._tokenHits >= 2 || j._matchScore >= 40 : j._tokenHits >= 1))
+      : scored;
+
+    if (wantsClosing) {
+      picks = scored.filter((j) => j.is_date_verified && j.is_open).sort((a, b) => a.days_to_deadline - b.days_to_deadline).slice(0, 6);
+    } else if (wantsToday) {
+      picks = scored.filter((j) => j.is_new_today).slice(0, 6);
+      if (!picks.length) picks = scored.filter((j) => j.is_open).slice(0, 6);
+    } else {
+      picks = strongMatches.sort((a, b) => b._matchScore - a._matchScore || (b.is_date_verified ? 1 : 0) - (a.is_date_verified ? 1 : 0)).slice(0, 6);
+    }
+
+    if (isSpecificQuery && picks.length === 0) {
+      // Honest answer: never return unrelated jobs pretending they match!
+      const matchingSources = sources.filter((s) => {
+        const sHay = `${s.name} ${s.short_name} ${s.category} ${s.state} ${s.portal_url}`.toLowerCase();
+        if (tokens.length >= 2 && sHay.includes(tokens.join(' '))) return true;
+        return tokens.filter((t) => sHay.includes(t)).length >= Math.min(2, tokens.length);
+      }).slice(0, 4);
+
+      const sectorMatches = wantsRailway
+        ? jobs.filter((j) => j.category === 'Railways').slice(0, 3)
+        : wantsPsu
+          ? jobs.filter((j) => j.category === 'PSUs & Engineering').slice(0, 3)
+          : wantsBank
+            ? jobs.filter((j) => j.category === 'Banking').slice(0, 3)
+            : wantsDefence
+              ? jobs.filter((j) => j.category === 'Defence & Police').slice(0, 3)
+              : [];
+
+      lines = [
+        `No active vacancy matching **"${message.trim()}"** is currently indexed in today's snapshot (${snapshot.today_ist}).`,
+        '',
+        'Some official portals publish new PDFs between 3-hour syncs or restrict automated cloud checks. Please verify directly on the official portal(s) below:',
+      ];
+      if (matchingSources.length) {
+        lines.push('');
+        for (const s of matchingSources) {
+          lines.push(`- **${s.short_name} — ${s.name}:** ${s.portal_url}`);
+        }
+      }
+      if (sectorMatches.length) {
+        lines.push('', `Other **${sectorMatches[0].category}** notices currently indexed:`);
+        picks = sectorMatches.map((j) => ({ ...j, evaluation: evaluateClientEligibility(j, merged) }));
+        for (const j of picks) {
+          lines.push(`- **${j.org_short}: ${j.title}** (${j.vacancies ? j.vacancies.toLocaleString('en-IN') + ' posts' : 'See PDF'}, ${formatJobDeadline(j)})`);
+        }
+      }
+    } else {
+      lines = [
         `Here are **${picks.length} matching government vacancies** from today's snapshot (${snapshot.today_ist}):`,
         '',
-        ...picks.map((j) => `- **${j.org_short}: ${j.title}** (${j.vacancies ? j.vacancies.toLocaleString('en-IN') + ' posts' : 'See PDF'}, ${j.is_open ? `${j.days_to_deadline}d left` : 'Closed'})`),
+        ...picks.map((j) => `- **${j.org_short}: ${j.title}** (${j.vacancies ? j.vacancies.toLocaleString('en-IN') + ' posts' : 'See PDF'}, ${formatJobDeadline(j)})`),
         '',
         'Click any card below for full eligibility details, official PDF, and direct **Apply Now** link.',
       ];
+    }
+  }
 
   return {
     engine: 'client_rag',

@@ -219,15 +219,18 @@ function isValidActiveNotice(title, description = '', today = getTodayIST()) {
   if (REJECT_PATTERNS.test(clean)) return { ok: false, reason: 'rejected_pattern' };
   if (!ACTIVE_VACANCY_KEYWORDS.test(clean)) return { ok: false, reason: 'no_vacancy_keyword' };
 
-  const years = (clean.match(/\b(20\d{2})\b/g) || []).map(Number);
-  const currentYear = Number(today.slice(0, 4));
-  if (years.length > 0 && Math.max(...years) < currentYear) {
-    return { ok: false, reason: 'old_year' };
-  }
-
   const deadline = parseRealDeadline(combined);
   if (deadline && diffDays(today, deadline) < 0) {
     return { ok: false, reason: 'expired_deadline', deadline };
+  }
+
+  const years = (clean.match(/\b(20\d{2})\b/g) || []).map(Number);
+  const currentYear = Number(today.slice(0, 4));
+  const currentMonth = Number(today.slice(5, 7));
+  // Keep Dec/late-year notices whose title carries the previous year when closing date is open or during Jan–Feb
+  const minAllowedYear = (deadline || currentMonth <= 2) ? currentYear - 1 : currentYear;
+  if (years.length > 0 && Math.max(...years) < minAllowedYear) {
+    return { ok: false, reason: 'old_year' };
   }
 
   const releaseDate = parseRealReleaseDate(combined, null);

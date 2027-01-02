@@ -405,7 +405,7 @@ async function updateSearchPreview(rawQuery) {
           <div style="font-weight:600; font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(j.org_short)} — ${escapeHtml(j.title)}</div>
           <div class="muted" style="font-size:11.5px;">${escapeHtml(j.category)} &bull; ${escapeHtml(j.state)}</div>
         </div>
-        <span class="pill ${j.is_open ? 'pill-open' : 'pill-muted'}">${j.is_open ? `${j.days_to_deadline}d left` : 'Closed'}</span>
+        <span class="pill ${j.is_open ? (j.is_date_verified ? 'pill-open' : 'pill-live') : 'pill-muted'}">${!j.is_date_verified ? 'See PDF' : j.is_open ? (j.days_to_deadline === 0 ? 'Today' : `${j.days_to_deadline}d left`) : 'Closed'}</span>
       </div>
     `).join('') + (res.total > 6 ? `<div style="padding:10px 16px; text-align:center; border-top:1px solid var(--border);"><button class="link-btn" type="button" data-search-commit="1">View all ${res.total} matching results →</button></div>` : '');
   } catch {

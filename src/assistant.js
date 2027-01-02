@@ -164,14 +164,16 @@ function buildLocalAssistantReply({ message, focusedJob, matchedJobs, profile, t
   }
 
   lines.push('');
+  const deadLineLabel = (j) => {
+    if (!j.is_date_verified || j.days_to_deadline === null || j.days_to_deadline === undefined) return 'verify closing date in official PDF';
+    if (!j.is_open) return `closed ${j.application_end_date}`;
+    return j.days_to_deadline === 0 ? `closes today (${j.application_end_date})` : `${j.days_to_deadline}d left (${j.application_end_date})`;
+  };
   for (const job of matchedJobs.slice(0, 6)) {
     const ev = job.evaluation && job.evaluation.status !== 'unknown'
       ? ` — ${job.evaluation.status === 'eligible' ? '✅ Eligible' : job.evaluation.status === 'check' ? '⚠️ Check Notes' : '❌ Outside Limits'}`
       : '';
-    const dl = job.is_date_verified
-      ? (job.is_open ? `${job.days_to_deadline}d left (${job.application_end_date})` : `closed ${job.application_end_date}`)
-      : 'verify closing date in official PDF';
-    lines.push(`- **${job.org_short}: ${job.title}** (${job.vacancies ? job.vacancies.toLocaleString('en-IN') + ' posts' : 'See PDF'}, ${dl})${ev}`);
+    lines.push(`- **${job.org_short}: ${job.title}** (${job.vacancies ? job.vacancies.toLocaleString('en-IN') + ' posts' : 'See PDF'}, ${deadLineLabel(job)})${ev}`);
   }
   lines.push('', 'Click any card below to inspect full details, official PDF, or go straight to **Apply Now**.');
   return lines.join('\n');

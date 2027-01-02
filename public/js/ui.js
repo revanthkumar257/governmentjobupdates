@@ -166,7 +166,8 @@ export function renderMarkdownLite(raw) {
   const inline = (t) => t
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
-    .replace(/`(.+?)`/g, '<code class="mono">$1</code>');
+    .replace(/`(.+?)`/g, '<code class="mono">$1</code>')
+    .replace(/(https?:\/\/[^\s<)]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" style="color:var(--gold);text-decoration:underline;">$1</a>');
   for (const line of lines) {
     const tr = line.trim();
     if (/^[-•]\s+/.test(tr)) {

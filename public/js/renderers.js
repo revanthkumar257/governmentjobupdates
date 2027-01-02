@@ -845,7 +845,7 @@ export function renderAiMessage(msg) {
               <span class="ai-mini-title" data-action="open-detail" data-id="${escapeHtml(j.id)}">${escapeHtml(j.org_short)}: ${escapeHtml(j.title)}</span>
               ${badge}
             </div>
-            <div class="ai-mini-meta mono">${formatNumber(j.vacancies)} posts &bull; ${j.is_open ? `Closes ${formatDateShort(j.application_end_date)} (${j.days_to_deadline}d)` : 'Closed'}</div>
+            <div class="ai-mini-meta mono">${j.vacancies ? `${formatNumber(j.vacancies)} posts` : 'Official notice'} &bull; ${!j.is_date_verified ? 'Verify date in PDF' : j.is_open ? `Closes ${formatDateShort(j.application_end_date)} (${j.days_to_deadline === 0 ? 'Today' : `${j.days_to_deadline}d`})` : 'Closed'}</div>
             <div style="display:flex; gap:8px; margin-top:2px;">
               <button class="btn-card-details" style="padding:4px 10px;" data-action="open-detail" data-id="${escapeHtml(j.id)}">Details</button>
               <a class="btn-card-apply" style="padding:4px 12px;" href="${escapeHtml(safeUrl(j.apply_url))}" target="_blank" rel="noopener noreferrer">Apply ${icon('external')}</a>

@@ -31,7 +31,8 @@ describe('No Fake Demo Jobs & All-States Source Registry', () => {
   test('seeds zero fake demo jobs by default while monitoring all 67 official boards', () => {
     const summary = getDashboardSummary(db);
     assert.equal(summary.metrics.curated_count, 0, 'fake future-dated demo jobs must NOT be seeded by default');
-    assert.ok(summary.metrics.sources_total >= 115, `expected >= 115 multi-department sources, got ${summary.metrics.sources_total}`);
+    assert.ok(summary.metrics.sources_total >= 140, `expected >= 140 sources incl. all Zonal RRCs, got ${summary.metrics.sources_total}`);
+    assert.ok(db.prepare('SELECT id FROM sources WHERE id = ?').get('rrcser'), 'rrcser (South Eastern Railway) must be monitored');
     assert.ok(summary.metrics.states_covered >= 30, 'expected all 28 states + Delhi + J&K');
     assert.ok(getStatesDirectory(db).length >= 31);
   });
@@ -73,6 +74,11 @@ describe('Strict Real-Time Active Vacancy Filter', () => {
     const noDate = isValidActiveNotice('Advt No. 05/2026: Applications invited for Project Scientist positions', '', today);
     assert.equal(noDate.ok, true);
     assert.equal(noDate.deadline, null, 'must leave deadline null when not present instead of inventing +21 days');
+
+    // Early January bug fix: Dec 2026 recruitment drive closing Jan 2027 must be ACCEPTED in Jan 2027!
+    const crossYear = isValidActiveNotice('RRC South Eastern Railway Act Apprentice Recruitment 2026 - Last Date 29.01.2027', '', '2027-01-02');
+    assert.equal(crossYear.ok, true);
+    assert.equal(crossYear.deadline, '2027-01-29');
 
     const html = `
       <a href="/jobs/ae.pdf">Recruitment Notification for 50 Assistant Engineers - Last Date 28.01.2027</a>
